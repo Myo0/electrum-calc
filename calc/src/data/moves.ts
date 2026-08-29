@@ -1,6 +1,7 @@
 import type * as I from '../data/interface';
 import {type DeepPartial, toID, assignWithout, extend} from '../util';
 import { PK_PATCH } from './dex/moves';
+import { ELECTRUM_MOVES } from './electrum/moves';
 
 export interface MoveData {
   readonly name?: string;
@@ -4953,7 +4954,12 @@ const SV_PATCH: {[name: string]: DeepPartial<MoveData>} = {
 
 const SV: {[name: string]: MoveData} = extend(true, {}, SS, SV_PATCH);
 
-export const MOVES = [{}, RBY, GSC, ADV, PK, BW, XY, SM, SS, SV];
+// Electrum: deep-merge over SV so the is*/flag fields the extractor can't see
+// (isPunch/isSound/isBullet/isBite/isPulse/isSlicing/isWind) survive, while
+// bp/type/category/priority/target/makesContact come from Electrum's Moves.c.
+const ELECTRUM: {[name: string]: MoveData} = extend(true, {}, SV, ELECTRUM_MOVES);
+
+export const MOVES = [{}, RBY, GSC, ADV, PK, BW, XY, SM, SS, ELECTRUM];
 
 export class Moves implements I.Moves {
   private readonly gen: I.GenerationNum;

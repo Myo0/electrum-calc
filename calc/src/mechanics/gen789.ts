@@ -139,8 +139,11 @@ export function calculateSMSSSV(
     move.flags.contact = 1;
   }
 
-  const breaksProtect = move.breaksProtect || move.isZ || attacker.isDynamaxed ||
-  (attacker.hasAbility('Unseen Fist') && move.flags.contact);
+  // Electrum: Piercing Drill (like Unseen Fist) lets contact moves hit through Protect -
+  // but at 0.25x (UNSEEN_FIST_GENERATION >= Champions also nerfs Unseen Fist to 0.25x).
+  const piercesProtect =
+    (attacker.hasAbility('Unseen Fist', 'Piercing Drill') && !!move.flags.contact);
+  const breaksProtect = move.breaksProtect || move.isZ || attacker.isDynamaxed || piercesProtect;
 
   if (field.defenderSide.isProtected && !breaksProtect) {
     desc.isProtected = true;
@@ -237,7 +240,9 @@ export function calculateSMSSSV(
   if (move.originalName === 'Weather Ball') {
     const holdingUmbrella = attacker.hasItem('Utility Umbrella');
     type =
-      field.hasWeather('Sun', 'Harsh Sunshine') && !holdingUmbrella ? 'Fire'
+      // Electrum: Mega Sol's personal Sun makes Weather Ball Fire-type for the holder.
+      (attacker.hasAbility('Mega Sol') || field.hasWeather('Sun', 'Harsh Sunshine')) &&
+        !holdingUmbrella ? 'Fire'
       : field.hasWeather('Rain', 'Heavy Rain') && !holdingUmbrella ? 'Water'
       : field.hasWeather('Sand') ? 'Rock'
       : field.hasWeather('Hail', 'Snow') ? 'Ice'
@@ -332,6 +337,7 @@ export function calculateSMSSSV(
   let isGalvanize = false;
   let isLiquidVoice = false;
   let isNormalize = false;
+  let isDragonize = false; // Electrum custom -ate: Normal -> Dragon
   const noTypeChange = move.named(
     'Revelation Dance',
     'Judgment',
@@ -356,10 +362,12 @@ export function calculateSMSSSV(
       type = 'Fairy';
     } else if ((isRefrigerate = attacker.hasAbility('Refrigerate') && normal)) {
       type = 'Ice';
+    } else if ((isDragonize = attacker.hasAbility('Dragonize') && normal)) {
+      type = 'Dragon';
     } else if ((isNormalize = attacker.hasAbility('Normalize'))) { // Boosts any type
       type = 'Normal';
     }
-    if (isGalvanize || isPixilate || isRefrigerate || isAerilate || isNormalize) {
+    if (isGalvanize || isPixilate || isRefrigerate || isAerilate || isDragonize || isNormalize) {
       desc.attackerAbility = attacker.ability;
       hasAteAbilityTypeChange = true;
     } else if (isLiquidVoice) {
@@ -482,7 +490,7 @@ export function calculateSMSSSV(
         defender.hasAbility('Lightning Rod', 'Motor Drive', 'Volt Absorb')) ||
       (move.hasType('Ground') &&
         !field.isGravity && !move.named('Thousand Arrows') &&
-        !defender.hasItem('Iron Ball') && defender.hasAbility('Levitate')) ||
+        !defender.hasItem('Iron Ball') && defender.hasAbility('Levitate', 'Eelevate')) ||
       (move.flags.bullet && defender.hasAbility('Bulletproof')) ||
       (move.flags.sound && !move.named('Clangorous Soul') && defender.hasAbility('Soundproof')) ||
       (move.priority > 0 && defender.hasAbility('Queenly Majesty', 'Dazzling', 'Armor Tail')) ||
@@ -635,6 +643,10 @@ export function calculateSMSSSV(
     !attacker.hasAbility('Guts') &&
     !move.named('Facade');
   desc.isBurned = applyBurn;
+  // Electrum: Frostbite replaces Freeze - it halves special damage (mirrors the engine;
+  // no Guts / Facade exception). The 'frz' status option represents Frostbite.
+  const applyFrostbite = attacker.hasStatus('frz') && move.category === 'Special';
+  if (applyFrostbite) desc.isFrostbitten = true;
   const finalMods = calculateFinalModsSMSSSV(
     gen,
     attacker,
@@ -651,6 +663,13 @@ export function calculateSMSSSV(
     (attacker.isDynamaxed || (move.isZ && attacker.item && attacker.item.includes(' Z')))) {
     protect = true;
     desc.isProtected = true;
+  }
+
+  // Electrum: Unseen Fist / Piercing Drill contact move through Protect deals 0.5x.
+  if (piercesProtect && field.defenderSide.isProtected) {
+    finalMods.push(2048);
+    desc.isProtected = true;
+    desc.attackerAbility = attacker.ability;
   }
 
   const finalMod = chainMods(finalMods, 41, 131072);
@@ -670,7 +689,9 @@ export function calculateSMSSSV(
   let damage = [];
   for (let i = 0; i < 16; i++) {
     damage[i] =
-      getFinalDamage(baseDamage, i, typeEffectiveness, applyBurn, stabMod, finalMod, protect);
+      getFinalDamage(
+        baseDamage, i, typeEffectiveness, applyBurn || applyFrostbite, stabMod, finalMod, protect
+      );
   }
 
   desc.attackBoost =
@@ -864,7 +885,9 @@ export function calculateBasePowerSMSSSV(
     desc.moveBP = basePower;
     break;
   case 'Weather Ball':
-    basePower = move.bp * (field.weather && !field.hasWeather('Strong Winds') ? 2 : 1);
+    basePower = move.bp * (
+      (field.weather && !field.hasWeather('Strong Winds')) || attacker.hasAbility('Mega Sol')
+        ? 2 : 1);
     if (field.hasWeather('Sun', 'Harsh Sunshine', 'Rain', 'Heavy Rain') &&
       attacker.hasItem('Utility Umbrella')) basePower = move.bp;
     desc.moveBP = basePower;
@@ -1081,7 +1104,8 @@ export function calculateBPModsSMSSSV(
     bpMods.push(6144);
     desc.moveBP = basePower * 1.5;
   } else if (move.named('Solar Beam', 'Solar Blade') &&
-      field.hasWeather('Rain', 'Heavy Rain', 'Sand', 'Hail', 'Snow')) {
+      field.hasWeather('Rain', 'Heavy Rain', 'Sand', 'Hail', 'Snow') &&
+      !attacker.hasAbility('Mega Sol')) {
     bpMods.push(2048);
     desc.moveBP = basePower / 2;
     desc.weather = field.weather;
@@ -1281,6 +1305,28 @@ export function calculateBPModsSMSSSV(
   } else if (attacker.hasItem('Punching Glove') && move.flags.punch) {
     bpMods.push(4506);
   }
+
+  // ---- Electrum custom / reworked abilities (base-power) ----
+  // Permafrost: +50% to Ice moves while Snow is up.
+  if (attacker.hasAbility('Permafrost') && field.hasWeather('Snow') && move.hasType('Ice')) {
+    bpMods.push(6144);
+    desc.attackerAbility = attacker.ability;
+    desc.weather = field.weather;
+  }
+  // Liquid Voice (Electrum rework): +20% to the sound moves it turns Water-type.
+  if (attacker.hasAbility('Liquid Voice') && !!move.flags.sound && move.hasType('Water')) {
+    bpMods.push(4915);
+    desc.attackerAbility = attacker.ability;
+  }
+  // Cute Charm (Electrum rework): reverse Rivalry - x1.25 vs opposite gender,
+  // x0.75 vs same gender; no change if either gender is unknown.
+  if (attacker.hasAbility('Cute Charm') &&
+      (attacker.gender === 'M' || attacker.gender === 'F') &&
+      (defender.gender === 'M' || defender.gender === 'F')) {
+    bpMods.push(attacker.gender === defender.gender ? 3072 : 5120);
+    desc.attackerAbility = attacker.ability;
+  }
+
   return bpMods;
 }
 
@@ -1482,6 +1528,13 @@ export function calculateAtModsSMSSSV(
     atMods.push(6144);
     desc.attackerItem = attacker.item;
   }
+
+  // Electrum custom ability: Fire Mane - x1.5 to the holder's Fire-type moves.
+  if (attacker.hasAbility('Fire Mane') && move.hasType('Fire')) {
+    atMods.push(6144);
+    desc.attackerAbility = attacker.ability;
+  }
+
   return atMods;
 }
 
@@ -1519,6 +1572,12 @@ export function calculateDefenseSMSSSV(
   if (field.hasWeather('Snow') && defender.hasType('Ice') && hitsPhysical) {
     defense = pokeRound((defense * 3) / 2);
     desc.weather = field.weather;
+  }
+
+  // Electrum: Gen 4 mechanic - Explosion / Self-Destruct halve the defender's Defense,
+  // Misty Explosion halves its Sp. Def (defenseStat above already picked the right one).
+  if (move.named('Explosion', 'Self-Destruct', 'Misty Explosion')) {
+    defense = Math.max(1, Math.floor(defense / 2));
   }
 
   const dfMods = calculateDfModsSMSSSV(
@@ -1641,24 +1700,30 @@ function calculateBaseDamageSMSSSV(
     baseDamage = pokeRound(OF32(baseDamage * 1024) / 4096);
   }
 
+  // Electrum: Mega Sol = personal Drought - the holder attacks as if it is always Sun
+  // (overriding the real weather, unaffected by Cloud Nine / Air Lock).
+  const megaSol = attacker.hasAbility('Mega Sol');
+  const atkSun = megaSol || field.hasWeather('Sun', 'Harsh Sunshine');
+  const atkRain = !megaSol && field.hasWeather('Rain', 'Heavy Rain');
+
   if (
-    field.hasWeather('Sun') && move.named('Hydro Steam') && !attacker.hasItem('Utility Umbrella')
+    (atkSun || megaSol) && move.named('Hydro Steam') && !attacker.hasItem('Utility Umbrella')
   ) {
     baseDamage = pokeRound(OF32(baseDamage * 6144) / 4096);
-    desc.weather = field.weather;
+    desc.weather = megaSol ? 'Sun' : field.weather;
   } else if (!defender.hasItem('Utility Umbrella')) {
     if (
-      (field.hasWeather('Sun', 'Harsh Sunshine') && move.hasType('Fire')) ||
-      (field.hasWeather('Rain', 'Heavy Rain') && move.hasType('Water'))
+      (atkSun && move.hasType('Fire')) ||
+      (atkRain && move.hasType('Water'))
     ) {
       baseDamage = pokeRound(OF32(baseDamage * 6144) / 4096);
-      desc.weather = field.weather;
+      desc.weather = megaSol ? 'Sun' : field.weather;
     } else if (
-      (field.hasWeather('Sun') && move.hasType('Water')) ||
-      (field.hasWeather('Rain') && move.hasType('Fire'))
+      (atkSun && move.hasType('Water')) ||
+      (atkRain && move.hasType('Fire'))
     ) {
       baseDamage = pokeRound(OF32(baseDamage * 2048) / 4096);
-      desc.weather = field.weather;
+      desc.weather = megaSol ? 'Sun' : field.weather;
     }
   }
 

@@ -1,5 +1,6 @@
 import type * as I from './interface';
 import {toID} from '../util';
+import {ELECTRUM_ITEMS} from './electrum/items';
 
 const RBY: string[] = [];
 
@@ -357,6 +358,10 @@ export const MEGA_STONES: {[species: string]: string} = {
   Venusaurite: 'Venusaur',
 };
 
+// Electrum: fold in the PLZA / Legends Z-A mega stones (Clefablite -> Clefable, etc.)
+// so `Item.megaEvolves` resolves and they show up as selectable held items.
+Object.assign(MEGA_STONES, ELECTRUM_ITEMS.megaStones);
+
 const XY = BW.concat(
   [
     ...Object.keys(MEGA_STONES),
@@ -507,6 +512,10 @@ const SV = SS.concat([
   'Wellspring Mask',
 ]);
 
+// Electrum: SV item list + Electrum's battle-relevant items (PLZA mega stones, Hyper
+// berries, any custom/renamed held items). Union keeps every name the mechanics know.
+const ELECTRUM = Array.from(new Set([...SV, ...ELECTRUM_ITEMS.items]));
+
 const BERRIES: {[berry: string]: {t: I.TypeName; p: number}} = {
   'Aguav Berry': {t: 'Dragon', p: 80},
   'Apicot Berry': {t: 'Ground', p: 100},
@@ -587,7 +596,7 @@ const BERRIES: {[berry: string]: {t: I.TypeName; p: number}} = {
   'Yache Berry': {t: 'Ice', p: 80},
 };
 
-export const ITEMS = [[], RBY, GSC, ADV, PK, BW, XY, SM, SS, SV];
+export const ITEMS = [[], RBY, GSC, ADV, PK, BW, XY, SM, SS, ELECTRUM];
 
 export class Items implements I.Items {
   private readonly gen: I.GenerationNum;

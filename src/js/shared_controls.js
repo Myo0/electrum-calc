@@ -597,9 +597,13 @@ $(".set-selector").change(function () {
 	var setName = fullSetName.substring(fullSetName.indexOf("(") + 1, fullSetName.lastIndexOf(")"));
 	if ($(this).closest("#p2").length) {
 		var previousTrainer = CURRENT_TRAINER;
-		CURRENT_TRAINER = setName.split(" (")[0];
+		// setName is already the trainer key. Electrum keys contain parentheses
+		// ("Team Rocket HQ (B2F) · ...") so the old `.split(" (")[0]` truncated them.
+		// Only strip a trailing " N" duplicate-slot index when the raw key isn't real.
+		CURRENT_TRAINER = (setName in partyOrder) ? setName : setName.replace(/ \d+$/, "");
 		if (CURRENT_TRAINER !== previousTrainer) {
 			if (CURRENT_TRAINER in partyOrder) localStorage.lastTrainer = CURRENT_TRAINER;
+			$("#trainer-select").val(CURRENT_TRAINER in partyOrder ? CURRENT_TRAINER : "");
 			var weather = "clear";
 			for (var newWeather in flags.weather) {
 				if (flags.weather[newWeather].includes(CURRENT_TRAINER)) {
@@ -656,7 +660,8 @@ $(".set-selector").change(function () {
 					var species = SPECIES[toID(mon)];
 					enemyTagHtml += `<img class="pokemon-icon" src="/img/dex/icon/species/${species.id}.png" data-set="${enemyTagParty[i]}" data-side="p2" title="${enemyTagParty[i]}">`;
 				}
-			} else if (CURRENT_TRAINER in flags.battleType.trueDouble) {
+			} else if ((CURRENT_TRAINER in flags.battleType.trueDouble) ||
+				(typeof DOUBLE_FORMAT_ELECTRUM !== "undefined" && DOUBLE_FORMAT_ELECTRUM.indexOf(CURRENT_TRAINER) !== -1)) {
 				$("#doubles-format").prop("checked", true);
 				var enemyParty = getTrainerPokemon(CURRENT_TRAINER);
 				for (var i in enemyParty) {
@@ -1222,7 +1227,7 @@ var SETDEX = [
 	{},
 	{},
 	{},
-	{},
+	typeof SETDEX_ELECTRUM === 'undefined' ? {} : SETDEX_ELECTRUM,
 ];
 var gen, genWasChanged, notation, pokedex, setdex, partyOrder, flags, typeChart, moves, abilities, items, calcHP, calcStat, GENERATION;
 
@@ -1234,8 +1239,28 @@ $(".gen").change(function () {
 	/* eslint-enable */
 	// declaring these variables with var here makes z moves not work; TODO
 	pokedex = calc.SPECIES[gen];
+	// Electrum: the stripped Dex data file (src/js/data/dex/species.js) only carries
+	// Plat-Kaizo-era species. Back-fill the id-keyed SPECIES map from the calc's own
+	// dex so trainer / enemy-party code (SPECIES[toID(mon)].id, ...) resolves every
+	// species instead of throwing on post-PK mons.
+	try {
+		var _cdx = calc.SPECIES[gen];
+		for (var _nm in _cdx) {
+			var _id = toID(_nm);
+			if (SPECIES[_id]) continue;
+			var _d = _cdx[_nm];
+			SPECIES[_id] = {
+				num: 0, id: _id, name: _nm,
+				baseStats: _d.bs ? {hp: _d.bs.hp, atk: _d.bs.at, def: _d.bs.df, spa: _d.bs.sa, spd: _d.bs.sd, spe: _d.bs.sp} : undefined,
+				types: (_d.types || []).map(toID),
+				abilities: _d.abilities ? [_d.abilities[0]] : [],
+				baseSpecies: _d.baseSpecies, otherFormes: _d.otherFormes,
+				learnset: [], available: true
+			};
+		}
+	} catch (_e) { /* dex file absent / calc not ready */ }
 	setdex = SETDEX[gen];
-	partyOrder = PARTY_ORDER_PK;
+	partyOrder = typeof PARTY_ORDER_ELECTRUM === 'undefined' ? PARTY_ORDER_PK : PARTY_ORDER_ELECTRUM;
 	flags = FLAGS_PK;
 	aiFlags = TRAINER_AI_FLAGS_PK;
 	typeChart = calc.TYPE_CHART[gen];
@@ -1321,7 +1346,9 @@ function getSetOptions(sets) {
 			text: pokeName
 		});
 		if (pokeName in setdex) {
-			var setNames = Object.keys(setdex[pokeName]).sort((a, b) => Object.keys(partyOrder).indexOf(a.split(" (")[0]) - Object.keys(partyOrder).indexOf(b.split(" (")[0]));
+			var _poKeys = Object.keys(partyOrder);
+			var _trKey = s => _poKeys.indexOf(s in partyOrder ? s : s.replace(/ \d+$/, ""));
+			var setNames = Object.keys(setdex[pokeName]).sort((a, b) => _trKey(a) - _trKey(b));
 			for (var j = 0; j < setNames.length; j++) {
 				var setName = setNames[j];
 				setOptions.push({
@@ -1793,35 +1820,8 @@ const TYPE_MATCHUPS = {
     "Normal-Ghost": 0.0,
     "Fighting-Ghost": 0.0
 };
-function calcExpDropped() {
-		$(".switch-ai").hide();
-		var party = getTrainerPokemon(CURRENT_TRAINER, true);
-		if (!party) {
-			return;
-		}
-		var setNames = getTrainerPokemon(CURRENT_TRAINER);
-	
-		var partyMons = [];
-		for (var i in party) {
-			partyMons.push(setdex[party[i].split(" (")[0]][setNames[i].substring(setNames[i].indexOf("(") + 1, setNames[i].lastIndexOf(")"))]);
-			try {
-				partyMons[i].species = party[i].split(" (")[0];
-				partyMons[i].setName = setNames[i];
-				partyMons[i].name = party[i];
-			} catch (ex) {
-				$(".trainer-poke-switch-list").html("An error has occured.");
-				return;
-			}
-		}
-	
-		if (partyMons.length) $(".switch-ai").show();
-	
-		for (var i in partyMons) {
-			var mon = partyMons[i];
-			var xp = Math.floor(Math.floor(pokedex[mon.species].expYield * mon.level / 7) * 1.5);
-			$(`.switching-from[data-set='${mon.setName}'] .xp`).html(`+${xp}`).attr("title", "The amount of experience this Pokémon will drop.");
-		}
-	}
+// Experience Dropped panel removed for Electrum; kept as a no-op for existing callers.
+function calcExpDropped() {}
 
 function applyIconColors() {
 	$(".team-box .pokemon-icon").removeClass("speed-faster speed-slower speed-tie damage-ol damage-ol-pr damage-ol-or damage-pl damage-pl-pr damage-pl-or damage-or damage-pr");
@@ -1949,7 +1949,7 @@ function updateAIFlags(trainer, tagBattle, doubleBattle) {
 
 	// Render enemy Tag Partner flags only when there is one
 	if (tagName) {
-		renderFlagsBox(tagBox, tagName, "Tag Partner AI Flags");
+		renderFlagsBox(tagBox, tagName, "Doubles' Partner AI Flags");
 		tagBox.removeClass("hide");
 	} else {
 		tagBox.addClass("hide").empty();
@@ -1997,7 +1997,7 @@ function renderFlagsBox(box, trainerName, label) {
 }
 
 $(document).ready(function () {
-	var g = 4;
+	var g = 9; // Electrum data lives in the gen-9 slot
 	CURRENT_TRAINER = "";
 	$("#gen" + g).change();
 	// $("#gen" + g).prop("checked", true);
@@ -2014,13 +2014,35 @@ $(document).ready(function () {
 			return text.toUpperCase().indexOf(term.toUpperCase()) === 0 || text.toUpperCase().indexOf(" " + term.toUpperCase()) >= 0;
 		}
 	});
-	$(".set-selector").val(getFirstValidSetOption().id);
+	var firstValidSet = getFirstValidSetOption();
+	if (firstValidSet) $(".set-selector").val(firstValidSet.id);
 	if (localStorage.lastTrainer in partyOrder) {
 		var firstMon = partyOrder[localStorage.lastTrainer][0];
 		$("#p2 .set-selector").val(`${firstMon} (${localStorage.lastTrainer})`);
 	}
 	$(".set-selector").change();
 	$(".terrain-trigger").bind("change keyup", getTerrainEffects);
+
+	// Electrum: split-grouped "jump to a trainer" picker in the Enemy panel.
+	if (typeof TRAINER_GROUPS_ELECTRUM !== "undefined") {
+		var tsHtml = '<option value=""></option>';
+		for (var gi = 0; gi < TRAINER_GROUPS_ELECTRUM.length; gi++) {
+			var grp = TRAINER_GROUPS_ELECTRUM[gi];
+			tsHtml += '<optgroup label="' + grp.label + '">';
+			for (var ti = 0; ti < grp.trainers.length; ti++) {
+				var tn = grp.trainers[ti];
+				tsHtml += '<option value="' + tn.replace(/"/g, "&quot;") + '">' + tn + '</option>';
+			}
+			tsHtml += '</optgroup>';
+		}
+		$("#trainer-select").html(tsHtml).on("change", function() {
+			var tn = $(this).val();
+			if (tn && tn in partyOrder) loadSet(getTrainerPokemon(tn)[0], "p2");
+		});
+	} else {
+		$("#trainer-select").hide();
+	}
+
 	$("#previous-trainer").on("click", function() {
 		var index = getTrainerNavList().indexOf(CURRENT_TRAINER) - 1;
 		loadSet(getTrainerPokemon(getTrainerNavList()[index])[0], "p2");
@@ -2031,10 +2053,6 @@ $(document).ready(function () {
 	});
 	$("#reset-trainer").on("click", function() {
 		loadSet(getTrainerPokemon(getTrainerNavList()[0])[0], "p2");
-	});
-	$(".openDexEntry").on("click", function() {
-		var id = toID($(this).closest(".poke-info").find(".set-selector:last").val().split(" (")[0]);
-		window.location = `#/dex/species/${id}`;
 	});
 	$(iconDropzones).on({
 		dragover: over,

@@ -1,5 +1,6 @@
 import type * as I from './interface';
 import {toID} from '../util';
+import { ELECTRUM_ABILITIES } from './electrum/abilities';
 
 const RBY: string[] = [];
 
@@ -339,7 +340,10 @@ const SV = SS.concat([
   'Zero to Hero',
 ]);
 
-export const ABILITIES = [[], RBY, GSC, ADV, DPP, BW, XY, SM, SS, SV];
+// Electrum: SV list + the custom abilities (canon range ends at Poison Puppeteer).
+const ELECTRUM = SV.concat(ELECTRUM_ABILITIES.custom);
+
+export const ABILITIES = [[], RBY, GSC, ADV, DPP, BW, XY, SM, SS, ELECTRUM];
 
 export class Abilities implements I.Abilities {
   private readonly gen: I.GenerationNum;

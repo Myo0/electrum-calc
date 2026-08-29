@@ -227,6 +227,12 @@ th {
 .poke-info, .team-box, .enemy {
     width: 30em;
 }
+#trainer-select {
+    width: 100%;
+    max-width: 100%;
+    margin-bottom: 0.5em;
+    box-sizing: border-box;
+}
 .field-info, .poke-import {
     text-align: center;
     width: 27.5em;
@@ -564,6 +570,10 @@ table.field {
     outline: 2px solid var(--fieldset-color);
     border: 3px solid var(--fieldset-color);
     border-radius: 20%;
+    /* hg-engine party icons are a 32x64 two-frame sheet; show only frame 1 */
+    object-fit: none;
+    object-position: top left;
+    image-rendering: pixelated;
 }
 .pokemon-icon:hover {
     cursor: pointer;
@@ -751,4 +761,45 @@ table.field {
 
 .flex-parent {
 	display: flex;
+}
+
+/* Reload Save status line */
+#save-status {
+	display: block;
+	width: 100%;
+	margin-top: 5px;
+	font-size: 12px;
+	opacity: 0.75;
+}
+#save-status.ok {
+	color: #3c9a4e;
+	opacity: 1;
+}
+#save-status.warn {
+	color: #d64545;
+	opacity: 1;
+}
+#save-status .bs-btn {
+	margin-left: 6px;
+	padding: 1px 6px;
+	font-size: 11px;
+}
+
+#dev-tools {
+	width: 100%;
+	box-sizing: border-box;
+	text-align: center;
+}
+#dev-tools #refresh-hg-data {
+	width: auto;
+	padding: 4px 12px;
+}
+#dev-tools #refresh-hg-status {
+	margin-top: 6px;
+	font-size: 12px;
+	opacity: 0.8;
+}
+#dev-tools #refresh-hg-status.warn {
+	color: #d64545;
+	opacity: 1;
 }

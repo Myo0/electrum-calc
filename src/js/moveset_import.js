@@ -1,83 +1,150 @@
+/* ---------------------------------------------------------------------------
+ * "Reload Save" — remember the last-picked save file (Chromium File System
+ * Access API) so it can be re-read on one click, no file picker. Falls back to
+ * the classic <input type=file> where showOpenFilePicker isn't available
+ * (Firefox / Safari / mobile): the button just stays hidden there.
+ * ------------------------------------------------------------------------- */
+var SAVE_IDB = { db: "pkcalc", store: "kv", key: "saveHandle" };
+
+function idbOpen() {
+	return new Promise(function (res, rej) {
+		var r = indexedDB.open(SAVE_IDB.db, 1);
+		r.onupgradeneeded = function () { r.result.createObjectStore(SAVE_IDB.store); };
+		r.onsuccess = function () { res(r.result); };
+		r.onerror = function () { rej(r.error); };
+	});
+}
+function idbGet(key) {
+	return idbOpen().then(function (db) {
+		return new Promise(function (res, rej) {
+			var q = db.transaction(SAVE_IDB.store, "readonly").objectStore(SAVE_IDB.store).get(key);
+			q.onsuccess = function () { res(q.result); };
+			q.onerror = function () { rej(q.error); };
+		});
+	});
+}
+function idbSet(key, val) {
+	return idbOpen().then(function (db) {
+		return new Promise(function (res, rej) {
+			var q = db.transaction(SAVE_IDB.store, "readwrite").objectStore(SAVE_IDB.store).put(val, key);
+			q.onsuccess = function () { res(); };
+			q.onerror = function () { rej(q.error); };
+		});
+	});
+}
+
+function setSaveStatus(kind, text, withReselect) {
+	var $s = $("#save-status");
+	if (!$s.length) return;
+	$s.removeClass("ok warn");
+	if (kind) $s.addClass(kind);
+	$s.empty().append(document.createTextNode(text));
+	if (withReselect) {
+		$s.append(" ");
+		$("<button>").attr("id", "reselect-save").addClass("bs-btn bs-btn-default").text("Re-select save").appendTo($s);
+	}
+	$s.show();
+}
+
+function routeHandleError(e, name) {
+	var n = e && e.name;
+	name = name || "the save file";
+	if (n === "AbortError") return; // user dismissed a prompt
+	if (n === "NotFoundError" || n === "NotReadableError") {
+		setSaveStatus("warn", "Can’t find “" + name + "” — it may have been moved, renamed, or deleted.", true);
+	} else if (n === "NotAllowedError" || n === "SecurityError") {
+		setSaveStatus("warn", "Permission to read “" + name + "” was denied.", true);
+	} else {
+		setSaveStatus("warn", "Couldn’t read “" + name + "” — see the browser console.");
+		if (e) console.log(e);
+	}
+}
+
+function readHandleBytes(handle) {
+	return handle.getFile().then(function (file) {
+		return file.arrayBuffer().then(function (buf) {
+			return { name: file.name, data: Array.prototype.slice.call(new Uint8Array(buf)) };
+		});
+	});
+}
+
+function pickSaveFile() {
+	if (!window.showOpenFilePicker) { $("#saveFile").click(); return; }
+	window.showOpenFilePicker({
+		id: "pkcalc-save",
+		multiple: false,
+		types: [{ description: "DS save file", accept: { "application/octet-stream": [".sav", ".dsv", ".sav1", ".sav2"] } }]
+	}).then(function (picked) {
+		var handle = picked[0];
+		return readHandleBytes(handle).then(function (r) {
+			return idbSet(SAVE_IDB.key, { handle: handle, name: r.name }).then(function () {
+				$("#reload-save").prop("hidden", false).prop("disabled", false);
+				parseSaveFile(r.data);
+				setSaveStatus("ok", "Synced “" + r.name + "” ✓");
+			});
+		}).catch(function (e) { routeHandleError(e, handle && handle.name); });
+	}).catch(function (e) {
+		if (e && e.name === "AbortError") return; // picker cancelled
+		setSaveStatus("warn", "Couldn’t open the file picker — see the browser console.");
+		console.log(e);
+	});
+}
+
+function syncFromSavedHandle() {
+	idbGet(SAVE_IDB.key).catch(function () { return null; }).then(function (rec) {
+		if (!rec || !rec.handle) { setSaveStatus("warn", "No save linked yet — use Upload Save first."); return; }
+		var handle = rec.handle;
+		var req = handle.requestPermission ? handle.requestPermission({ mode: "read" }) : Promise.resolve("granted");
+		return req.then(function (perm) {
+			if (perm !== "granted") { setSaveStatus("warn", "Permission to read “" + rec.name + "” was denied.", true); return; }
+			return readHandleBytes(handle).then(function (r) {
+				if (r.name !== rec.name) idbSet(SAVE_IDB.key, { handle: handle, name: r.name });
+				parseSaveFile(r.data);
+				setSaveStatus("ok", "Synced “" + r.name + "” ✓");
+			});
+		}).catch(function (e) { routeHandleError(e, rec.name); });
+	});
+}
+
+// On load: surface the stored link + proactively flag a moved/renamed file
+// (only possible without a click if we already hold read permission).
+function initSaveLink() {
+	if (!window.showOpenFilePicker) return;
+	idbGet(SAVE_IDB.key).then(function (rec) {
+		if (!rec || !rec.handle) return;
+		$("#reload-save").prop("hidden", false).prop("disabled", false);
+		setSaveStatus("", "Linked: " + rec.name);
+		if (!rec.handle.queryPermission) return;
+		rec.handle.queryPermission({ mode: "read" }).then(function (p) {
+			if (p !== "granted") return;
+			rec.handle.getFile().then(function (f) {
+				if (f.name !== rec.name) {
+					idbSet(SAVE_IDB.key, { handle: rec.handle, name: f.name });
+					setSaveStatus("", "Linked: " + f.name);
+				}
+			}).catch(function (e) { routeHandleError(e, rec.name); });
+		});
+	}).catch(function () {});
+}
+
 function placeBsBtn() {
 	var importBtn = "<button id='import' class='bs-btn bs-btn-default'>Import</button>";
 	$("#import-1_wrapper").append(importBtn);
-	var syncBtn = "<button id='sync' class='bs-btn bs-btn-default'>Sync</button>";
-	$("#import-1_wrapper").append(syncBtn);
 	var uploadBtn = "<input type='file' name='saveFile' id='saveFile' accept='.sav, .dsv' hidden /><button id='upload' class='bs-btn bs-btn-default'>Upload Save</button>";
 	$("#import-1_wrapper").append(uploadBtn);
+	$("#import-1_wrapper").append("<button id='reload-save' class='bs-btn bs-btn-default' hidden disabled>Reload Save</button>");
+	$("#import-1_wrapper").append("<div id='save-status' style='display:none'></div>");
+	$("#reload-save.bs-btn").click(function () { syncFromSavedHandle(); });
+	$("#import-1_wrapper").on("click", "#reselect-save", function () { pickSaveFile(); });
+	initSaveLink();
 
 	$("#import.bs-btn").click(function () {
 		var pokes = document.getElementsByClassName("import-team-text")[0].value;
 		var name = "Custom Set";
 		addSets(pokes, name);
 	});
-	var VERSION_ALERTED = false;
-	$("#sync.bs-btn").click(function () {
-		switch (SETTINGS.luaScript) {
-			case "PK_Script":
-				var luaVersion = "";
-				fetch("http://localhost:31125/version").then(x => x.text()).then(function (x) {
-					luaVersion = x.split(" ").at(-1).split("-")[0];
-				}).then(function () {
-					if (parseFloat(luaVersion) < MINIMUM_LUA_VERSION) {
-						alert(`This version of the Lua script is no longer supported. Please update to the latest version.\n\n- Your version: ${luaVersion}\n- Latest version: ${CURRENT_LUA_VERSION}`);
-						return;
-					}
-					var status;
-					if (parseFloat(luaVersion) < parseFloat(CURRENT_LUA_VERSION)) {
-						if (!VERSION_ALERTED) {
-							VERSION_ALERTED = true;
-							alert(`You are using an outdated version of the Lua script. Please update to the latest version.\n\n- Your version: ${luaVersion}\n- Latest version: ${CURRENT_LUA_VERSION}\n\n(This is not an error, sync will start when this message is closed)`);
-						}
-						fetch("http://localhost:31125/update").then(x => {status = x.status; return x.text()}).then(function (x) {
-							if (status !== 200) {
-								alert(x);
-								return;
-							}
-							var data = JSON.parse(x);
-						for (var i in data) addSavePokemon(data[i]);
-						}).catch((x) => {
-							alert("An unknown error has occured. The error details can be found in the browser console.");
-							console.log(x);
-						});
-						return;
-					}
-					if (luaVersion !== CURRENT_LUA_VERSION) {
-						if (!VERSION_ALERTED) {
-							VERSION_ALERTED = true;
-							alert(`You are using an outdated version of the Lua script. Please update to the latest version.\n\n- Your version: ${luaVersion}\n- Latest version: ${CURRENT_LUA_VERSION}\n\n(This is not an error, sync will start when this message is closed)`);
-						}
-					}
-					fetch("http://localhost:31125/update").then(x => {status = x.status; return x.text()}).then(function (x) {
-						if (status !== 200) {
-							alert(x);
-							return;
-						}
-						var data = JSON.parse(x);
-						for (var i in data[0]) addSavePokemon(data[0][i]);
-						for (var i in data[1]) addSavePokemon(data[1][i], true);
-					}).catch((x) => {
-						alert("An unknown error has occured. The error details can be found in the browser console.");
-						console.log(x);
-					});
-				}).catch((x) => {
-					alert("Please make sure both parts of the Lua script are running. A link to the script can be found at the bottom of the page.");
-					console.log(x);
-				});
-				break;
-			case "vs-link-ersatz":
-				fetch("http://localhost:31123/sync").then(x => x.json()).then(function (x) {
-					for (var i = 0; i < x.party.length / 236; i++) addSavePokemon(x.party.slice(i*236, i*236+236));
-					for (var i = 0; i < x.pc.length / 136; i++) addSavePokemon(x.pc.slice(i*136, i*136+136), i >= 420);
-				}).catch((x) => {
-					alert("An unknown error has occured. The error details can be found in the browser console.");
-					console.log(x);
-				});
-				break;
-		}
-	});
 	$("#upload.bs-btn").click(function () {
-		$("#saveFile").click();
+		pickSaveFile();
 	});
 	$("#saveFile").on("change", function () {
 		var file = $(this)[0].files[0];
@@ -100,6 +167,11 @@ function placeBsBtn() {
 function readUInt16(array, offset = 0) { return new Uint16Array(new Uint8Array(array.slice(offset, offset + 2)).buffer)[0]; }
 function readUInt32(array, offset = 0) { return new Uint32Array(new Uint8Array(array.slice(offset, offset + 4)).buffer)[0]; }
 
+// Gen-4 nature order (pid % 25). Universal across DPPt/HGSS.
+var NATURE_NAMES = ["Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed",
+	"Impish", "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
+	"Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"];
+
 function addSavePokemon(array, dead) {
 	var curveNames = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"];
 	var curves = [[0, 0, 0, 0, 0, 0, 0], [8, 15, 4, 9, 6, 10, 8], [27, 52, 13, 57, 21, 33, 27], [64, 122, 32, 96, 51, 80, 64], [125, 237, 65, 135, 100, 156, 125], [216, 406, 112, 179, 172, 270, 216], [343, 637, 178, 236, 274, 428, 343], [512, 942, 276, 314, 409, 640, 512], [729, 1326, 393, 419, 583, 911, 729], [1000, 1800, 540, 560, 800, 1250, 1000], [1331, 2369, 745, 742, 1064, 1663, 1331], [1728, 3041, 967, 973, 1382, 2160, 1728], [2197, 3822, 1230, 1261, 1757, 2746, 2197], [2744, 4719, 1591, 1612, 2195, 3430, 2744], [3375, 5737, 1957, 2035, 2700, 4218, 3375], [4096, 6881, 2457, 2535, 3276, 5120, 4096], [4913, 8155, 3046, 3120, 3930, 6141, 4913], [5832, 9564, 3732, 3798, 4665, 7290, 5832], [6859, 11111, 4526, 4575, 5487, 8573, 6859], [8000, 12800, 5440, 5460, 6400, 10000, 8000], [9261, 14632, 6482, 6458, 7408, 11576, 9261], [10648, 16610, 7666, 7577, 8518, 13310, 10648], [12167, 18737, 9003, 8825, 9733, 15208, 12167], [13824, 21012, 10506, 10208, 11059, 17280, 13824], [15625, 23437, 12187, 11735, 12500, 19531, 15625], [17576, 26012, 14060, 13411, 14060, 21970, 17576], [19683, 28737, 16140, 15244, 15746, 24603, 19683], [21952, 31610, 18439, 17242, 17561, 27440, 21952], [24389, 34632, 20974, 19411, 19511, 30486, 24389], [27000, 37800, 23760, 21760, 21600, 33750, 27000], [29791, 41111, 26811, 24294, 23832, 37238, 29791], [32768, 44564, 30146, 27021, 26214, 40960, 32768], [35937, 48155, 33780, 29949, 28749, 44921, 35937], [39304, 51881, 37731, 33084, 31443, 49130, 39304], [42875, 55737, 42017, 36435, 34300, 53593, 42875], [46656, 59719, 46656, 40007, 37324, 58320, 46656], [50653, 63822, 50653, 43808, 40522, 63316, 50653], [54872, 68041, 55969, 47846, 43897, 68590, 54872], [59319, 72369, 60505, 52127, 47455, 74148, 59319], [64000, 76800, 66560, 56660, 51200, 80000, 64000], [68921, 81326, 71677, 61450, 55136, 86151, 68921], [74088, 85942, 78533, 66505, 59270, 92610, 74088], [79507, 90637, 84277, 71833, 63605, 99383, 79507], [85184, 95406, 91998, 77440, 68147, 106480, 85184], [91125, 100237, 98415, 83335, 72900, 113906, 91125], [97336, 105122, 107069, 89523, 77868, 121670, 97336], [103823, 110052, 114205, 96012, 83058, 129778, 103823], [110592, 115015, 123863, 102810, 88473, 138240, 110592], [117649, 120001, 131766, 109923, 94119, 147061, 117649], [125000, 125000, 142500, 117360, 100000, 156250, 125000], [132651, 131324, 151222, 125126, 106120, 165813, 132651], [140608, 137795, 163105, 133229, 112486, 175760, 140608], [148877, 144410, 172697, 141677, 119101, 186096, 148877], [157464, 151165, 185807, 150476, 125971, 196830, 157464], [166375, 158056, 196322, 159635, 133100, 207968, 166375], [175616, 165079, 210739, 169159, 140492, 219520, 175616], [185193, 172229, 222231, 179056, 148154, 231491, 185193], [195112, 179503, 238036, 189334, 156089, 243890, 195112], [205379, 186894, 250562, 199999, 164303, 256723, 205379], [216000, 194400, 267840, 211060, 172800, 270000, 216000], [226981, 202013, 281456, 222522, 181584, 283726, 226981], [238328, 209728, 300293, 234393, 190662, 297910, 238328], [250047, 217540, 315059, 246681, 200037, 312558, 250047], [262144, 225443, 335544, 259392, 209715, 327680, 262144], [274625, 233431, 351520, 272535, 219700, 343281, 274625], [287496, 241496, 373744, 286115, 229996, 359370, 287496], [300763, 249633, 390991, 300140, 240610, 375953, 300763], [314432, 257834, 415050, 314618, 251545, 393040, 314432], [328509, 267406, 433631, 329555, 262807, 410636, 328509], [343000, 276458, 459620, 344960, 274400, 428750, 343000], [357911, 286328, 479600, 360838, 286328, 447388, 357911], [373248, 296358, 507617, 377197, 298598, 466560, 373248], [389017, 305767, 529063, 394045, 311213, 486271, 389017], [405224, 316074, 559209, 411388, 324179, 506530, 405224], [421875, 326531, 582187, 429235, 337500, 527343, 421875], [438976, 336255, 614566, 447591, 351180, 548720, 438976], [456533, 346965, 639146, 466464, 365226, 570666, 456533], [474552, 357812, 673863, 485862, 379641, 593190, 474552], [493039, 367807, 700115, 505791, 394431, 616298, 493039], [512000, 378880, 737280, 526260, 409600, 640000, 512000], [531441, 390077, 765275, 547274, 425152, 664301, 531441], [551368, 400293, 804997, 568841, 441094, 689210, 551368], [571787, 411686, 834809, 590969, 457429, 714733, 571787], [592704, 423190, 877201, 613664, 474163, 740880, 592704], [614125, 433572, 908905, 636935, 491300, 767656, 614125], [636056, 445239, 954084, 660787, 508844, 795070, 636056], [658503, 457001, 987754, 685228, 526802, 823128, 658503], [681472, 467489, 1035837, 710266, 545177, 851840, 681472], [704969, 479378, 1071552, 735907, 563975, 881211, 704969], [729000, 491346, 1122660, 762160, 583200, 911250, 729000], [753571, 501878, 1160499, 789030, 602856, 941963, 753571], [778688, 513934, 1214753, 816525, 622950, 973360, 778688], [804357, 526049, 1254796, 844653, 643485, 1005446, 804357], [830584, 536557, 1312322, 873420, 664467, 1038230, 830584], [857375, 548720, 1354652, 902835, 685900, 1071718, 857375], [884736, 560922, 1415577, 932903, 707788, 1105920, 884736], [912673, 571333, 1460276, 963632, 730138, 1140841, 912673], [941192, 583539, 1524731, 995030, 752953, 1176490, 941192], [970299, 591882, 1571884, 1027103, 776239, 1212873, 970299], [1000000, 600000, 1640000, 1059860, 800000, 1250000, 1000000]];
@@ -119,117 +191,124 @@ function addSavePokemon(array, dead) {
 
 	var pokemon = {};
 	var pid = readUInt32(array);
+
+	// verify PK4 checksum: sum of decrypted u16 words 0x08..0x88
+	var _sum = 0;
+	for (var _i = 8; _i < 136; _i += 2) _sum = (_sum + readUInt16(array, _i)) & 0xFFFF;
+	if (_sum !== checksum) return false;
+
 	var shuffleKey = ((pid & 0x3E000) >> 0xD) % 24;
 	var blockA = array.slice(shuffle[shuffleKey][0]);
 	var blockB = array.slice(shuffle[shuffleKey][1]);
 	var blockC = array.slice(shuffle[shuffleKey][2]);
-	var blockD = array.slice(shuffle[shuffleKey][3]);
+
 	var speciesId = readUInt16(blockA);
-	if (!speciesId) return false;
+	var name = ELECTRUM_ID_SPECIES[speciesId];
+	if (!name) return false;
+
 	var genderForme = blockB[0x18];
-	var species = Object.values(SPECIES).find(x => x.num == speciesId);
 	var forme = genderForme >> 3;
-	if (forme && species.formes.length) species = SPECIES[species.formes[forme]];
-	var heldItem = Object.values(ITEMS).find(x => x.num == readUInt16(blockA, 0x2));
-	var ability = Object.values(ABILITIES).find(x => x.num == readUInt16(blockA, 0xC) >> 8);
+	var forms = ELECTRUM_ID_SPECIES_FORMS[speciesId];
+	if (forme && forms && forms[forme - 1]) name = forms[forme - 1];
+
 	var ivData = BigInt(readUInt32(blockB, 0x10));
-	var isEgg = (BigInt(ivData) >> BigInt(30)) & BigInt(1);
-	var location;
-	if (!isEgg) {
-		if (readUInt16(blockB, 0x1E) == 0x7D1) location = {name: "Link Trade"};
-		else location = Object.values(LOCATIONS).find(x => x.metLocationId == readUInt16(blockB, 0x1E));
-	}
-	var exp = BigInt(readUInt32(blockA, 0x8));
-	var level = curves.filter(x => x[curveNames.indexOf(species.growthRate)] <= exp).length;
-	var metAtLevel = readUInt16(blockD, 0x1C) & 0x7F;
-	var nature = Object.values(NATURES).find(x => x.num == pid % 25);
-	var hp = parseInt(BigInt(ivData) & BigInt(0x1F));
-	var atk = parseInt((BigInt(ivData) & BigInt(0x3E0)) / BigInt(0x20));
-	var def = parseInt((BigInt(ivData) & BigInt(0x7C00)) / BigInt(0x400));
-	var spa = parseInt((BigInt(ivData) & BigInt(0x1F00000)) / BigInt(0x100000));
-	var spd = parseInt((BigInt(ivData) & BigInt(0x3E000000)) / BigInt(0x2000000));
-	var spe = parseInt((BigInt(ivData) & BigInt(0xF8000)) / BigInt(32768));
-	var move1 = Object.values(MOVES).find(x => x.num == readUInt16(blockB));
-	var move2 = Object.values(MOVES).find(x => x.num == readUInt16(blockB, 0x2));
-	var move3 = Object.values(MOVES).find(x => x.num == readUInt16(blockB, 0x4));
-	var move4 = Object.values(MOVES).find(x => x.num == readUInt16(blockB, 0x6));
-	var hasNickname = parseInt(BigInt(ivData) >> BigInt(31));
+	if ((ivData >> BigInt(30)) & BigInt(1)) return false; // egg -> skip
+
+	var exp = readUInt32(blockA, 0x8);
+	if (exp > 1640000) return false;
+	var growth = (typeof ELECTRUM_ID_GROWTH !== "undefined" && ELECTRUM_ID_GROWTH[speciesId] != null)
+		? ELECTRUM_ID_GROWTH[speciesId] : 0;
+	var level = curves.filter(function (x) { return x[growth] <= exp; }).length;
+	if (level < 1) level = 1;
+	if (level > 100) level = 100;
+
+	var ability = ELECTRUM_ID_ABILITY[readUInt16(blockA, 0xC) >> 8];
+	if (!ability) return false;
+
+	var moveIds = [readUInt16(blockB), readUInt16(blockB, 0x2), readUInt16(blockB, 0x4), readUInt16(blockB, 0x6)];
+	if (!moveIds[0] || moveIds.some(function (m) { return m > 923; })) return false;
+
+	var heldItem = ELECTRUM_ID_ITEM[readUInt16(blockA, 0x2)];
+
+	var hp = parseInt(ivData & BigInt(0x1F));
+	var atk = parseInt((ivData & BigInt(0x3E0)) / BigInt(0x20));
+	var def = parseInt((ivData & BigInt(0x7C00)) / BigInt(0x400));
+	var spa = parseInt((ivData & BigInt(0x1F00000)) / BigInt(0x100000));
+	var spd = parseInt((ivData & BigInt(0x3E000000)) / BigInt(0x2000000));
+	var spe = parseInt((ivData & BigInt(0xF8000)) / BigInt(32768));
+
+	var hasNickname = parseInt(ivData >> BigInt(31));
 	var nickname = "";
 	if (hasNickname) {
-		nickname = "";
 		for (var i = 0x0; i < 0x16; i += 2) {
 			var word = readUInt16(blockC, i);
 			if (word == 0xFFFF) break;
-			nickname += decodeChar[word];
+			nickname += (decodeChar[word] || "");
 		}
-	} else nickname = "Custom Set";
-	pokemon.name = species.name;
-	pokemon.nameProp = nickname;
+	}
+	if (!nickname) nickname = "Save Import";
 
 	var gender = "Male";
 	if ((genderForme >> 1) & 1) gender = "Female";
 	else if ((genderForme >> 2) & 1) gender = "";
+
+	pokemon.name = name;
+	pokemon.nameProp = nickname;
 	pokemon.gender = gender;
-
-	if (heldItem) pokemon.item = heldItem.calcName;
-	pokemon.ability = ability.calcName;
+	if (heldItem) pokemon.item = heldItem;
+	pokemon.ability = ability;
 	pokemon.level = level;
-	pokemon.nature = nature.name;
+	pokemon.nature = NATURE_NAMES[pid % 25];
 	pokemon.ivs = {hp: hp, at: atk, df: def, sa: spa, sd: spd, sp: spe};
-	pokemon.moves = [move1.calcName];
-	if (move2) pokemon.moves.push(move2.calcName);
-	if (move3) pokemon.moves.push(move3.calcName);
-	if (move4) pokemon.moves.push(move4.calcName);
-
+	pokemon.evs = {hp: blockA[0x18], at: blockA[0x19], df: blockA[0x1A], sp: blockA[0x1B], sa: blockA[0x1C], sd: blockA[0x1D]};
+	pokemon.moves = moveIds.filter(Boolean).map(function (m) { return ELECTRUM_ID_MOVE[m]; }).filter(Boolean);
+	pokemon.isCustomSet = true;
 	pokemon.data = {
-		id: `${pid.toString(16).padStart(8, "0")}-${Object.values(pokemon.ivs).map(x => x.toString(16).padStart(2, "0")).join("")}-${metAtLevel.toString(16).padStart(2, "0")}`,
-		abilityIndex: pid & 0x1,
-		location: location ? location.name : undefined,
-		dead: dead == true
+		id: pid.toString(16).padStart(8, "0") + "-" +
+			[hp, atk, def, spa, spd, spe].map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""),
+		abilityIndex: pid & 0x1
 	};
-
-	addToDex(pokemon);
-	return true;
+	return pokemon;
 }
 
+// Electrum / hg-engine saves change block sizes and offsets with EXPAND_PC_BOXES /
+// ALLOW_SAVE_CHANGES, so instead of hard-coding a container layout we brute-scan the
+// whole save for any 4-byte-aligned 136-byte window that decrypts to a checksum-valid
+// PK4. One pass covers party + all PC boxes and survives future save-format changes.
 function parseSaveFile(data) {
-	var smallBlock1 = data.slice(0x00000, 0x0CF2C);
-	var smallBlock2 = data.slice(0x40000, 0x4CF2C);
-	var largeBlock1 = data.slice(0x0CF2C, 0x1F110);
-	var largeBlock2 = data.slice(0x4CF2C, 0x5F110);
+	// Trim a DeSmuME .dsv footer ("|<--Snip above here to create a raw sav ...") if present.
+	var snip = -1;
+	for (var i = Math.max(0, data.length - 400); i < data.length - 4; i++) {
+		if (data[i] === 0x7C && data[i + 1] === 0x3C && data[i + 2] === 0x2D && data[i + 3] === 0x2D) { snip = i; break; }
+	}
+	var buf = snip > 0 ? data.slice(0, snip) : data;
 
-	var smallBlock;
+	var seen = {};
+	var pokes = [];
+	for (var off = 0; off + 136 <= buf.length; off += 4) {
+		var chk = buf[off + 6] | (buf[off + 7] << 8);
+		if (!chk || chk === 0xFFFF) continue;
+		// cheap 32-bit-LCG decrypt + checksum pre-check (BigInt-free)
+		var seed = chk >>> 0, sum = 0;
+		for (var j = 8; j < 136; j += 2) {
+			seed = (Math.imul(seed, 0x41C64E6D) + 0x6073) >>> 0;
+			sum = (sum + (((buf[off + j] | (buf[off + j + 1] << 8)) ^ ((seed >>> 16) & 0xFFFF)) & 0xFFFF)) & 0xFFFF;
+		}
+		if (sum !== chk) continue;
+		var pid = (buf[off] | (buf[off + 1] << 8) | (buf[off + 2] << 16) | (buf[off + 3] << 24)) >>> 0;
+		if (!pid || seen[pid]) continue;
+		var poke = addSavePokemon(buf.slice(off, off + 136));
+		if (poke) { seen[pid] = 1; pokes.push(poke); }
+	}
 
-	if (readUInt32(smallBlock1, -8) !== 0x20060623 && readUInt32(smallBlock2, -8) !== 0x20060623) {
-		alert("The selected save file was not initialized. Make sure to save in-game again, export your new save file, and upload that save instead.");
+	if (!pokes.length) {
+		alert("Could not read any Pokémon from this save file. Make sure you've saved in-game and exported a fresh .sav / .dsv.");
 		return;
 	}
-	if (readUInt32(smallBlock1, -8) !== 0x20060623) smallBlock = smallBlock2;
-	else smallBlock = readUInt32(smallBlock2, -16) > readUInt32(smallBlock1, -16) ? smallBlock2 : smallBlock1;
-
-	var largeBlock = readUInt32(smallBlock, -20) == readUInt32(largeBlock1, -20) ? largeBlock1 : largeBlock2;
-
-	var added = 0;
-
-	var partyCount = smallBlock[0x9C];
-	var party = smallBlock.slice(0xA0, 0x628);
-	for (var i = 0; i < partyCount; i++) {
-		addSavePokemon(party.slice(i * 236, (i + 1) * 236));
-		added++;
-	}
-
-	var pc = largeBlock.slice(0x4, 0x11EE4);
-	for (var i = 0; i < 540; i++) {
-		if (addSavePokemon(pc.slice(i * 136, (i + 1) * 136), i >= 420)) added++;
-	}
-	
-	if (added) {
-		$(allPokemon("#importedSetsOptions")).css("display", "inline");
-		$(".import-team-text").val("");
-		applyIconColors();
-	} else {
-		alert("Could not read any Pokémon from this save file.");
-	}
+	pokes.forEach(function (p) { addToDex(p); });
+	$(allPokemon("#importedSetsOptions")).css("display", "inline");
+	$(".import-team-text").val("");
+	applyIconColors();
 }
 
 function ExportPokemon(pokeInfo, nickname = "") {
@@ -451,9 +530,12 @@ function getMoves(currentPoke, rows, offset) {
 	return currentPoke;
 }
 
+// The calc runs on the Electrum set table (gen-9 slot), not SETDEX_PK.
+function importSetdex() { return (typeof SETDEX_ELECTRUM !== "undefined") ? SETDEX_ELECTRUM : SETDEX_PK; }
+
 function addToDex(poke) {
 	var dexObject = {};
-	if (SETDEX_PK[poke.name] == undefined) SETDEX_PK[poke.name] = {};
+	if (importSetdex()[poke.name] == undefined) importSetdex()[poke.name] = {};
 	if (poke.ability !== undefined) {
 		dexObject.ability = poke.ability;
 	}
@@ -479,11 +561,12 @@ function addToDex(poke) {
 	}
 
 	var base = SPECIES[toID(poke.name)];
-	if (base.baseSpecies) base = SPECIES[base.baseSpecies];
-	while (base.prevo) base = SPECIES[base.prevo];
+	if (base && base.baseSpecies) base = SPECIES[base.baseSpecies];
+	while (base && base.prevo) base = SPECIES[base.prevo];
 
-	if (dexObject.data) for (var i in customsets) {
+	if (dexObject.data && base) for (var i in customsets) {
 		var species = SPECIES[toID(i)];
+		if (!species) continue;
 		if (species.baseSpecies) species = SPECIES[species.baseSpecies];
 		while (species.prevo) species = SPECIES[species.prevo];
 		for (var j in customsets[i]) {
@@ -505,6 +588,7 @@ function addToDex(poke) {
 function addToBox(poke) {
 	var set = `${poke.name} (${poke.nameProp})`;
 	var species = SPECIES[toID(poke.name)];
+	if (!species) return;
 	if (!$(`[data-set="${set}"]`).length) {
 		$("#box1").append(`<img class="pokemon-icon" src="/img/dex/icon/species/${species.id}.png" data-set="${set}" data-side="p1" title="${set}">`);
 		$(`[data-set="${set}"]`).on({
@@ -515,7 +599,8 @@ function addToBox(poke) {
 			drop: iconDrop
 		});
 	}
-	if (setdex[poke.name][poke.nameProp].data.dead) $(`[data-set="${set}"]`).hide();
+	var _boxSet = (importSetdex()[poke.name] || {})[poke.nameProp];
+	if (_boxSet && _boxSet.data && _boxSet.data.dead) $(`[data-set="${set}"]`).hide();
 	else $(`[data-set="${set}"]`).show();
 	$("#clearAllBoxes, #exportBox").prop("disabled", false);
 }
@@ -523,13 +608,13 @@ function addToBox(poke) {
 function updateDex(customsets) {
 	for (var pokemon in customsets) {
 		for (var moveset in customsets[pokemon]) {
-			if (!SETDEX_PK[pokemon]) SETDEX_PK[pokemon] = {};
-			SETDEX_PK[pokemon][moveset] = customsets[pokemon][moveset];
+			if (!importSetdex()[pokemon]) importSetdex()[pokemon] = {};
+			importSetdex()[pokemon][moveset] = customsets[pokemon][moveset];
 			addToBox({name: pokemon, nameProp: moveset});
 		}
 	}
 	localStorage.customsets = JSON.stringify(customsets);
-	reloadEncounters();
+	if (typeof reloadEncounters === "function") reloadEncounters();
 }
 
 function addSets(pokes, name) {

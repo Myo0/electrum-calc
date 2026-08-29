@@ -827,6 +827,12 @@ function getTagBattle(trainerName) {
 }
 
 function getDoubleBattle(trainerName) {
+    if (typeof DOUBLE_BATTLES_ELECTRUM !== "undefined") {
+        for (var j = 0; j < DOUBLE_BATTLES_ELECTRUM.length; j++) {
+            var b = DOUBLE_BATTLES_ELECTRUM[j];
+            if (b.enemy1 == trainerName || b.enemy2 == trainerName) return b;
+        }
+    }
     for (var i in Object.values(FLAGS_PK.battleType.double)) {
         var battle = Object.values(FLAGS_PK.battleType.double)[i];
         if (battle.enemy1 == trainerName || battle.enemy2 == trainerName) return battle;

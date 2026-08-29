@@ -44,19 +44,17 @@
                 <input class="gen visually-hidden" type="radio" name="gen" value="1" id="gen1" /><label class="btn btn-small btn-left" for="gen1">RBY</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="2" id="gen2" /><label class="btn btn-small btn-mid" for="gen2">GSC</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="3" id="gen3" /><label class="btn btn-small btn-mid" for="gen3">ADV</label>
-                <input class="gen visually-hidden" type="radio" name="gen" value="4" id="gen4" checked="checked" /><label class="btn btn-small btn-mid" for="gen4">DPP</label>
+                <input class="gen visually-hidden" type="radio" name="gen" value="4" id="gen4" /><label class="btn btn-small btn-mid" for="gen4">DPP</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="5" id="gen5" /><label class="btn btn-small btn-mid" for="gen5">B/W</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="6" id="gen6" /><label class="btn btn-small btn-mid" for="gen6">X/Y</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="7" id="gen7" /><label class="btn btn-small btn-mid" for="gen7">S/M</label>
                 <input class="gen visually-hidden" type="radio" name="gen" value="8" id="gen8" /><label class="btn btn-small btn-mid" for="gen8">S/S</label>
-                <input class="gen visually-hidden" type="radio" name="gen" value="9" id="gen9" /><label class="btn btn-small btn-right" for="gen9">S/V</label>
+                <input class="gen visually-hidden" type="radio" name="gen" value="9" id="gen9" checked="checked" /><label class="btn btn-small btn-right" for="gen9">S/V</label>
             </span>
             <span class="tabSelection" aria-labelledby="tabSelectionInstruction" role="radiogroup" title="Select the current tab.">
                 <span class="visually-hidden" id="tabSelectionInstruction">Select the current tab.</span>
                 <input class="tab visually-hidden" type="radio" name="tab" id="calc" value="calc" checked="checked" /><label class="btn btn-wide btn-left" for="calc">Calculator</label>
-                <input class="tab visually-hidden" type="radio" name="tab" id="dex" value="dex" /><label class="btn btn-mid" for="dex">Pok&eacute;dex</label>
                 <input class="tab visually-hidden" type="radio" name="tab" id="box" value="box" /><label class="btn btn-small btn-mid" for="box">Box</label>
-                <input class="tab visually-hidden" type="radio" name="tab" id="map" value="map" /><label class="btn btn-small btn-mid" for="map">Map</label>
                 <input class="tab visually-hidden" type="radio" name="tab" id="settings" value="settings" /><label class="btn btn-right" for="settings">Settings</label>
             </span>
         </div>
@@ -132,9 +130,6 @@
                     <input type="checkbox" id="importedSets" /> Only show imported sets <br />
                 </span> -->
                 <div class="info-group top">
-                    <div class="dex-entry">
-                        <button class="openDexEntry">Open in Pokédex</button>
-                    </div>
                     <div>
                         <label>Type</label>
                         <select aria-label="type1" class="type1 terrain-trigger calc-trigger"></select>
@@ -426,7 +421,7 @@
                             <option value="Burned">Burned</option>
                             <option value="Paralyzed">Paralyzed</option>
                             <option value="Asleep">Asleep</option>
-                            <option value="Frozen">Frozen</option>
+                            <option value="Frozen">Frostbite</option>
                         </select>
                         <select aria-label="Toxic counter" class="toxic-counter calc-trigger hide">
                             <option value="1">1/16</option>
@@ -652,7 +647,7 @@
                     <legend align="center">Team</legend>
                     <div id="team" class="mon-container"></div>
                     <div class="tag-partner hide">
-                        <legend align="center">Tag Partner</legend>
+                        <legend align="center">Doubles' Partner</legend>
                         <div id="tag-partner" class="mon-container"></div>
                         <div id="ai-flags-partner" class="ai-flags-box hide"></div>
                     </div>
@@ -887,9 +882,6 @@
                     <input type="checkbox" id="importedSets" /> Only show imported sets <br />
                 </span> -->
                 <div class="info-group top">
-                    <div class="dex-entry">
-                        <button class="openDexEntry">Open in Pokédex</button>
-                    </div>
                     <div>
                         <label>Type</label>
                         <select aria-label="Type 1" class="type1 terrain-trigger calc-trigger"></select>
@@ -1176,7 +1168,7 @@
                             <option value="Burned">Burned</option>
                             <option value="Paralyzed">Paralyzed</option>
                             <option value="Asleep">Asleep</option>
-                            <option value="Frozen">Frozen</option>
+                            <option value="Frozen">Frostbite</option>
                         </select>
                         <select aria-label="Toxic counter" class="toxic-counter calc-trigger hide">
                             <option value="1">1/16</option>
@@ -1401,20 +1393,15 @@
                     <div id="enemy" class="mon-container"></div>
                     <div id="ai-flags-team" class="ai-flags-box hide"></div>
                     <div class="enemy-tag hide">
-                        <legend align="center">Tag Partner</legend>
+                        <legend align="center">Doubles' Partner</legend>
                         <div id="enemy-tag" class="mon-container"></div>
                         <div id="ai-flags-tag" class="ai-flags-box hide"></div>
                     </div>
                     <hr />
+                    <select id="trainer-select" title="Jump to a trainer"></select>
                     <button id="previous-trainer" disabled>Previous Trainer</button>
                     <button id="next-trainer" disabled>Next Trainer</button>
                     <button id="reset-trainer">Reset</button>
-                    <div class="switch-ai hide">
-                        <hr />
-                        <legend align="center">Experience Dropped</legend>
-                        <!-- <legend align="center">Switch-In Guide</legend> -->
-                        <div class="switch-ai-container"></div>
-                    </div>
                 </fieldset>
             </div>
         </div>
@@ -1433,12 +1420,18 @@
         </script>
         <script type="text/javascript" src="./calc/util.js?"></script>
         <script type="text/javascript" src="./calc/stats.js?"></script>
+        <script type="text/javascript" src="./calc/data/electrum/species.js?"></script>
+        <script type="text/javascript" src="./calc/data/electrum/moves.js?"></script>
+        <script type="text/javascript" src="./calc/data/electrum/abilities.js?"></script>
+        <script type="text/javascript" src="./calc/data/electrum/items.js?"></script>
         <script type="text/javascript" src="./calc/data/dex/species.js?"></script>
         <script type="text/javascript" src="./calc/data/species.js?"></script>
         <script type="text/javascript" src="./js/data/flags.js?"></script>
         <script type="text/javascript" src="./js/data/party_order.js?"></script>
         <script type="text/javascript" src="./js/data/trainer_flags.js?"></script>
         <script type="text/javascript" src="./js/data/sets.js?"></script>
+        <script type="text/javascript" src="./js/data/electrum_sets.js?"></script>
+        <script type="text/javascript" src="./js/data/electrum_save_maps.js?"></script>
         <script type="text/javascript" src="./calc/data/types.js?"></script>
         <script type="text/javascript" src="./calc/data/natures.js?"></script>
         <script type="text/javascript" src="./calc/data/abilities.js?"></script>
@@ -1480,26 +1473,6 @@
         <script type="text/javascript" src="./js/box-controls.js?"></script>
         <script type="text/javascript" src="./js/map-controls.js?"></script>
     </div>
-    
-    <div class="wrapper hide" id="dex-wrapper">
-        <span class="title-text">Platinum Kaizo Damage Calculator</span>
-        <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
-        <div class="settings" aria-label="Settings" role="region"></div>
-        <hr />
-        <div class="dex-panel-wrapper">
-            <fieldset class="search">
-                <legend align="center">Search</legend>
-                <input class="visually-hidden" type="radio" name="filter" value="" id="all" checked="checked" /><label class="btn btn-smaller btn-left" for="all">All</label>
-                <input class="visually-hidden" type="radio" name="filter" value="species" id="species" /><label class="btn btn-mid" for="species">Pokémon</label>
-                <input class="visually-hidden" type="radio" name="filter" value="moves" id="moves" /><label class="btn btn-mid" for="moves">Moves</label>
-                <input class="visually-hidden" type="radio" name="filter" value="locations" id="locations" /><label class="btn btn-wide btn-right" for="locations">Locations</label>
-                <input class="dex-searchbar" type="text" placeholder="Search...">
-                <ul class="results"></ul>
-            </fieldset>
-            <fieldset class="dex-info">
-            </fieldset>
-        </div>
-    </div>
 
     <div class="wrapper hide" id="box-wrapper">
         <span class="title-text">Platinum Kaizo Damage Calculator</span>
@@ -1518,22 +1491,6 @@
         </div>
     <hr />
         <div class="encounter-list"></div>
-    </div>
-    
-    <div class="wrapper hide" id="map-wrapper">
-        <span class="title-text">Platinum Kaizo Damage Calculator</span>
-        <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
-        <div class="settings" aria-label="Settings" role="region"></div>
-        <hr />
-        <div class="map-panel-wrapper">
-            <fieldset class="map-container">
-                <div class="location-name"></div>
-                <div class="map">
-                    <img src="/img/map/cursor.png" class="cursor hide">
-                </div>
-                <div class="dupe-overlay"></div>
-            </fieldset>
-        </div>
     </div>
 
     <div class="wrapper hide" id="settings-wrapper">

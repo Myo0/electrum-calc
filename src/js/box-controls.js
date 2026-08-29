@@ -38,8 +38,14 @@ function reloadEncounters() {
     for (var i in customSets) {
         var species = SPECIES[toID(i)];
         for (var j in customSets[i]) {
+          try {
             var nickname = j == "Custom Set" ? "" : j;
             var set = customSets[i][j];
+            // Electrum: a set whose species / data can't be resolved must not abort the
+            // whole render (that would leave every card's Edit/Delete/Dead? unbound).
+            if (!species) { console.warn("box: unknown species", i); continue; }
+            if (!set.data) set.data = {id: "", location: ""};
+            if (!set.moves) set.moves = [];
 
             var level = set.level ?? 100;
             var ivs = set.ivs ? {"hp": set.ivs.hp ?? 31, "atk": set.ivs.at ?? 31, "def": set.ivs.df ?? 31, "spa": set.ivs.sa ?? 31, "spd": set.ivs.sd ?? 31, "spe": set.ivs.sp ?? 31} : {"hp": 31, "atk": 31, "def": 31, "spa": 31, "spd": 31, "spe": 31};
@@ -51,9 +57,18 @@ function reloadEncounters() {
             var statsEV = Object.keys(evs).map(x => `${evs[x] ? `${evs[x]} ${dex_STATS[x].abbr}` : ""}`).filter(x => x).join(" / ");
             var gender = set.gender ? `(${set.gender[0]})` : "";
             var item = ITEMS[toID(set.item)] ?? "";
-            var ability = ABILITIES[toID(set.ability) ?? species.abilities[0]];
-            var location = LOCATIONS[toID(set.data.location)] ?? undefined;
-            var moves = set.moves.map(x => Object.values(MOVES).find(y => y.calcName == x)).filter(x => x);
+            var ability = ABILITIES[toID(set.ability) ?? (species.abilities || [])[0]] ?? {id: "", name: set.ability || "—"};
+            var location = LOCATIONS[toID((set.data || {}).location)] ?? undefined;
+            // Resolve against the dex MOVES global first (has .id/.name/.type), then fall
+            // back to the calc's own name-keyed table so post-gen-4 moves (Flame Charge,
+            // etc.) still render instead of silently vanishing.
+            var moves = (set.moves || []).map(function (x) {
+                var d = Object.values(MOVES).find(y => y.calcName == x);
+                if (d) return {id: d.id, name: d.name, type: (d.type || "").toLowerCase()};
+                var c = (calc.MOVES[gen] || {})[x];
+                if (c) return {id: toID(x), name: x, type: (c.type || "").toLowerCase()};
+                return null;
+            }).filter(Boolean);
 
             var index = 1;
             while ($(`.encounter-list #dead-encounter-${index}`).length) index++;
@@ -78,12 +93,12 @@ function reloadEncounters() {
                     <span class="moves">
                         <table>
                             <tr>
-                                <td>${moves[0] ? `<span data-target="move/${moves[0].id}"><img src=\"/img/dex/icon/types/${moves[0].type}.png\"> ${moves[0].name}</span>` : ``}</td>
-                                <td>${moves[1] ? `<span data-target="move/${moves[1].id}"><img src=\"/img/dex/icon/types/${moves[1].type}.png\"> ${moves[1].name}</span>` : ``}</td>
+                                <td>${moves[0] ? `<span data-target="move/${moves[0].id}"><span class="type-badge type-${moves[0].type}">${moves[0].type}</span> ${moves[0].name}</span>` : ``}</td>
+                                <td>${moves[1] ? `<span data-target="move/${moves[1].id}"><span class="type-badge type-${moves[1].type}">${moves[1].type}</span> ${moves[1].name}</span>` : ``}</td>
                             </tr>
                             <tr>
-                                <td>${moves[2] ? `<span data-target="move/${moves[2].id}"><img src=\"/img/dex/icon/types/${moves[2].type}.png\"> ${moves[2].name}</span>` : ``}</td>
-                                <td>${moves[3] ? `<span data-target="move/${moves[3].id}"><img src=\"/img/dex/icon/types/${moves[3].type}.png\"> ${moves[3].name}</span>` : ``}</td>
+                                <td>${moves[2] ? `<span data-target="move/${moves[2].id}"><span class="type-badge type-${moves[2].type}">${moves[2].type}</span> ${moves[2].name}</span>` : ``}</td>
+                                <td>${moves[3] ? `<span data-target="move/${moves[3].id}"><span class="type-badge type-${moves[3].type}">${moves[3].type}</span> ${moves[3].name}</span>` : ``}</td>
                             </tr>
                         </table>
                     </span>
@@ -94,6 +109,9 @@ function reloadEncounters() {
                         <button class="dead-encounter btn">Dead?</button>
                     </span>
                 </span>`);
+          } catch (e) {
+            console.warn("box: skipped set", i, j, e && e.message);
+          }
         }
     }
 
@@ -153,11 +171,14 @@ function reloadEncounters() {
         $(".edit-nature-selector").val(set.nature ?? "Hardy").change();
         $(".edit-ability-selector").val(set.ability ?? "").change();
         $(".edit-item-selector").val(set.item ?? "").change();
-        $(".edit-location-selector").val(set.data.location ?? "").change();
+        $(".edit-location-selector").val((set.data || {}).location ?? "").change();
         $(".edit-move-selector").val("").change();
-        for (var i in set.moves) {
-            var move = Object.values(MOVES).find(x => x.calcName == set.moves[i]);
-            $(`#edit-move${parseInt(i) + 1}`).val(move.calcName).change();
+        for (var i in (set.moves || [])) {
+            var mv = set.moves[i];
+            var move = Object.values(MOVES).find(x => x.calcName == mv);
+            var moveVal = move ? move.calcName : ((calc.MOVES[gen] || {})[mv] ? mv : null);
+            if (!moveVal) continue;
+            $(`#edit-move${parseInt(i) + 1}`).val(moveVal).change();
         }
         $("#popup-container").show();
     });
@@ -222,7 +243,7 @@ $(document).ready(function() {
         $("#popup-container").hide();
     });
     $("#save-edit").on("click", function() {
-        var currentPoke = JSON.parse(JSON.stringify(calc.SPECIES[4][$("select.edit-species-selector").val()]));
+        var currentPoke = JSON.parse(JSON.stringify(calc.SPECIES[gen][$("select.edit-species-selector").val()]));
         currentPoke.name = $("select.edit-species-selector").val();
         currentPoke.gender = $(".edit-gender").val();
         currentPoke.item = $(".edit-item-selector").val();

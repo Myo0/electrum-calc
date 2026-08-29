@@ -1,6 +1,7 @@
 import type * as I from './interface';
 import {type DeepPartial, toID, extend, assignWithout} from '../util';
 import { PK_PATCH } from './dex/species';
+import { ELECTRUM_SPECIES } from './electrum/species';
 
 export interface SpeciesData {
   readonly types: [I.TypeName] | [I.TypeName, I.TypeName];
@@ -9866,7 +9867,12 @@ const SV_PATCH: {[name: string]: DeepPartial<SpeciesData>} = {
 
 const SV: {[name: string]: SpeciesData} = extend(true, {}, SS, SV_PATCH, PLA_PATCH);
 
-export const SPECIES = [{}, RBY, GSC, ADV, PK, BW, XY, SM, SS, SV];
+// Electrum: SV base fills the ~152 not-yet-extracted formes; generated Electrum entries
+// replace whole (not deep-merged, so a mono-type entry doesn't inherit SV's 2nd type).
+const ELECTRUM: {[name: string]: SpeciesData} = extend(true, {}, SV);
+for (const k in ELECTRUM_SPECIES) ELECTRUM[k] = (ELECTRUM_SPECIES as {[n: string]: SpeciesData})[k];
+
+export const SPECIES = [{}, RBY, GSC, ADV, PK, BW, XY, SM, SS, ELECTRUM];
 
 export class Species implements I.Species {
   private readonly gen: I.GenerationNum;

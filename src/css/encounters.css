@@ -2,6 +2,39 @@
     margin: 0 0 0 7px;
 }
 
+/* Move-type pill badges for the Box cards (no type-icon PNGs ship with the calc). */
+.type-badge {
+    display: inline-block;
+    min-width: 46px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 9px;
+    font-weight: bold;
+    text-transform: uppercase;
+    text-align: center;
+    color: #fff;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+    vertical-align: middle;
+}
+.type-normal   { background: #9099a1; }
+.type-fire     { background: #ff9d55; }
+.type-water    { background: #4d90d5; }
+.type-electric { background: #f3d23b; color: #4a4a2a; text-shadow: none; }
+.type-grass    { background: #63bb5b; }
+.type-ice      { background: #74cec0; }
+.type-fighting { background: #ce4069; }
+.type-poison   { background: #ab6ac8; }
+.type-ground   { background: #d97746; }
+.type-flying   { background: #8fa8dd; }
+.type-psychic  { background: #f97176; }
+.type-bug      { background: #90c12c; }
+.type-rock     { background: #c7b78b; color: #4a4030; text-shadow: none; }
+.type-ghost    { background: #5269ac; }
+.type-dragon   { background: #0b6dc3; }
+.type-dark     { background: #5a5366; }
+.type-steel    { background: #5a8ea1; }
+.type-fairy    { background: #ec8fe6; }
+
 .box-searchbar {
     width: 1140px;
     height: 22px;
@@ -44,8 +77,14 @@
         background-color: var(--fieldset-color);
 
         .icon {
-            width: 128px;
+            /* hg-engine front sprites are a 160x80 two-frame sheet; show frame 1 only */
+            width: 80px;
+            height: 80px;
+            object-fit: none;
+            object-position: 0 0;
+            image-rendering: pixelated;
             float: left;
+            margin: 14px 24px;
         }
         .info {
             display: inline-block;
