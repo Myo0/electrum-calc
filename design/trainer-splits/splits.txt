@@ -1,0 +1,27 @@
+# Trainer battle-order manifest for the Electrum damage calculator.
+#
+# Splits are listed in game-progression order. The importer computes a global
+# battle order as:  (line order in this file)  then  (row order within the CSV).
+#
+# Line format:   <slug>   <csv filename>   [flags...]
+#   flags:
+#     unordered   trainers in this split have no fixed sequence (open-world area) —
+#                 group them, but don't imply an order between them
+#     absent      split is planned but its CSV has not been exported yet —
+#                 the importer skips it with a note rather than erroring
+
+falkner         Electrum Trainer Battles - Falkner Split.csv
+bugsy           Electrum Trainer Battles - Bugsy Split.csv
+whitney         Electrum Trainer Battles - Whitney Split.csv
+morty           Electrum Trainer Battles - Morty Split.csv
+chuck           Electrum Trainer Battles - Chuck Split.csv
+jasmine         Electrum Trainer Battles - Jasmine Split.csv
+pryce           Electrum Trainer Battles - Pryce Split.csv
+clair           Electrum Trainer Battles - Clair Split.csv
+victory-road    Electrum Trainer Battles - Victory Road Split.csv
+elite-four      Electrum Trainer Battles - Elite Four.csv
+
+# --- Kanto: planned, not yet exported ---------------------------------------
+# Kanto is intended to be more or less open-world, so add these with the
+# `unordered` flag when their CSVs exist. Linear fallback order would be:
+# Brock, Misty, Lt. Surge, Erika, Janine, Sabrina, Blaine, Blue.
