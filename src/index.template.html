@@ -694,6 +694,31 @@
                             <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Fog" id="fog" />
                             <label class="btn btn-small btn-right" for="fog">Fog</label>
                         </div>
+                        <div class="gen-specific g9" style="width: 23.4em; margin: 5px auto;" title="Extreme weather (Primal Reversion / Delta Stream).">
+                            <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Harsh Sunshine" id="harsh-sun" />
+                            <label class="btn btn-wide btn-left" for="harsh-sun">Harsh Sun</label>
+                            <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Heavy Rain" id="heavy-rain" />
+                            <label class="btn btn-wide btn-mid" for="heavy-rain">Heavy Rain</label>
+                            <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Strong Winds" id="strong-winds" />
+                            <label class="btn btn-xwide btn-right" for="strong-winds">Strong Winds</label>
+                        </div>
+                    </div>
+                    <div class="gen-specific g9" style="width: 23.4em; margin: 5px auto;" role="group" title="Select the current terrain.">
+                        <span class="visually-hidden" id="selectTerrainInstruction">Select the current terrain.</span>
+                        <input class="visually-hidden calc-trigger terrain-trigger" type="checkbox" name="terrain" value="Electric" id="terrain-electric" />
+                        <label class="btn btn-small btn-left" for="terrain-electric">Electric</label>
+                        <input class="visually-hidden calc-trigger terrain-trigger" type="checkbox" name="terrain" value="Grassy" id="terrain-grassy" />
+                        <label class="btn btn-small btn-mid" for="terrain-grassy">Grassy</label>
+                        <input class="visually-hidden calc-trigger terrain-trigger" type="checkbox" name="terrain" value="Misty" id="terrain-misty" />
+                        <label class="btn btn-small btn-mid" for="terrain-misty">Misty</label>
+                        <input class="visually-hidden calc-trigger terrain-trigger" type="checkbox" name="terrain" value="Psychic" id="terrain-psychic" />
+                        <label class="btn btn-wide btn-right" for="terrain-psychic">Psychic</label>
+                    </div>
+                    <div class="gen-specific g9" style="width: 18.5em; margin: 5px auto;" title="Magic Room / Wonder Room">
+                        <input class="visually-hidden calc-trigger" type="checkbox" id="magicroom" />
+                        <label class="btn btn-xxwide btn-left" for="magicroom">Magic Room</label>
+                        <input class="visually-hidden calc-trigger" type="checkbox" id="wonderroom" />
+                        <label class="btn btn-xxwide btn-right" for="wonderroom">Wonder Room</label>
                     </div>
                     <div class="gen-specific g4 g5 g6 g7 g8 g9" style="width: 5.3em; margin: 5px auto;" title="Is gravity in effect?">
                         <span hidden id="gravityInstruction">Is gravity in effect?</span>
@@ -827,6 +852,96 @@
                                 <td><div class="right" title="Is the Pok&eacute;mon affected by an ally's Flower Gift?">
                                     <input aria-describedby="selectFlowerGiftInstruction" class="visually-hidden calc-trigger" type="checkbox" id="flowerGiftR" />
                                     <label class="btn btn-xxwide" for="flowerGiftR">Flower Gift</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon asleep and affected by Nightmare?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="nightmareL" />
+                                    <label class="btn btn-xxwide" for="nightmareL">Nightmare</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon asleep and affected by Nightmare?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="nightmareR" />
+                                    <label class="btn btn-xxwide" for="nightmareR">Nightmare</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon affected by Salt Cure?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="saltCureL" />
+                                    <label class="btn btn-xxwide" for="saltCureL">Salt Cure</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon affected by Salt Cure?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="saltCureR" />
+                                    <label class="btn btn-xxwide" for="saltCureR">Salt Cure</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Has this Pok&eacute;mon used Charge (doubles its next Electric move)?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="chargeL" />
+                                    <label class="btn btn-xxwide" for="chargeL">Charge</label>
+                                </div></td>
+                                <td><div class="right" title="Has this Pok&eacute;mon used Charge (doubles its next Electric move)?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="chargeR" />
+                                    <label class="btn btn-xxwide" for="chargeR">Charge</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Has this Pok&eacute;mon used Power Trick (swaps Attack and Defense)?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="powerTrickL" />
+                                    <label class="btn btn-xxwide" for="powerTrickL">Power Trick</label>
+                                </div></td>
+                                <td><div class="right" title="Has this Pok&eacute;mon used Power Trick (swaps Attack and Defense)?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="powerTrickR" />
+                                    <label class="btn btn-xxwide" for="powerTrickR">Power Trick</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon's Steel move boosted by an ally's Steely Spirit?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="steelySpiritL" />
+                                    <label class="btn btn-xxwide" for="steelySpiritL">Steely Spirit</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon's Steel move boosted by an ally's Steely Spirit?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="steelySpiritR" />
+                                    <label class="btn btn-xxwide" for="steelySpiritR">Steely Spirit</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon protected by an ally's Friend Guard?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="friendGuardL" />
+                                    <label class="btn btn-xxwide" for="friendGuardL">Friend Guard</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon protected by an ally's Friend Guard?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="friendGuardR" />
+                                    <label class="btn btn-xxwide" for="friendGuardR">Friend Guard</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this side protected by Aurora Veil?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="auroraVeilL" />
+                                    <label class="btn btn-xxwide" for="auroraVeilL">Aurora Veil</label>
+                                </div></td>
+                                <td><div class="right" title="Is this side protected by Aurora Veil?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="auroraVeilR" />
+                                    <label class="btn btn-xxwide" for="auroraVeilR">Aurora Veil</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon's special move boosted by an ally's Battery?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="batteryL" />
+                                    <label class="btn btn-xxwide" for="batteryL">Battery</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon's special move boosted by an ally's Battery?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="batteryR" />
+                                    <label class="btn btn-xxwide" for="batteryR">Battery</label>
+                                </div></td>
+                            </tr>
+                            <tr class="gen-specific g9">
+                                <td><div class="left" title="Is this Pok&eacute;mon's move boosted by an ally's Power Spot?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="powerSpotL" />
+                                    <label class="btn btn-xxwide" for="powerSpotL">Power Spot</label>
+                                </div></td>
+                                <td><div class="right" title="Is this Pok&eacute;mon's move boosted by an ally's Power Spot?">
+                                    <input class="visually-hidden calc-trigger" type="checkbox" id="powerSpotR" />
+                                    <label class="btn btn-xxwide" for="powerSpotR">Power Spot</label>
                                 </div></td>
                             </tr>
                             <tr class="gen-specific g2 g3 g4 g5 g6 g7 g8 g9">

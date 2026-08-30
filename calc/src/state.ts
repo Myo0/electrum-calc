@@ -9,6 +9,7 @@ export namespace State {
     isDynamaxed?: boolean;
     dynamaxLevel?: number;
     isSaltCure?: boolean;
+    isNightmare?: boolean;
     alliesFainted?: number;
     boostedStat?: I.StatIDExceptHP | 'auto';
     item?: I.ItemName;
@@ -77,6 +78,7 @@ export namespace State {
     isBattery?: boolean;
     isPowerSpot?: boolean;
     isSteelySpirit?: boolean;
+    isCharge?: boolean;
     isSwitching?: 'out' | 'in';
   }
 }

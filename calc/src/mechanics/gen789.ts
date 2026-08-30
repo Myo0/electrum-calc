@@ -1165,6 +1165,12 @@ export function calculateBPModsSMSSSV(
     }
   }
 
+  // Charge doubles the power of the user's next Electric-type move.
+  if (field.attackerSide.isCharge && move.hasType('Electric')) {
+    bpMods.push(8192);
+    desc.isCharge = true;
+  }
+
   // Abilities
 
   // Use BasePower after moves with custom BP to determine if Technician should boost

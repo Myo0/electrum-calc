@@ -34,6 +34,7 @@ export interface RawDesc {
   isSteelySpiritAttacker?: boolean;
   isFriendGuard?: boolean;
   isHelpingHand?: boolean;
+  isCharge?: boolean;
   isCritical?: boolean;
   isLightScreen?: boolean;
   isBurned?: boolean;
@@ -666,6 +667,11 @@ function getEndOfTurn(
     damage -= Math.floor(defender.maxHP() / (isWaterOrSteel ? 4 : 8));
     texts.push('Salt Cure');
   }
+  if (defender.isNightmare && !defender.hasAbility('Magic Guard') &&
+      (defender.hasStatus('slp') || defender.hasAbility('Comatose'))) {
+    damage -= Math.floor(defender.maxHP() / 4);
+    texts.push('Nightmare');
+  }
   if (!defender.hasType('Fire') && !defender.hasAbility('Magic Guard') &&
       (move.named('Fire Pledge (Grass Pledge Boosted)', 'Grass Pledge (Fire Pledge Boosted)'))) {
     damage -= Math.floor(defender.maxHP() / 8);
@@ -941,6 +947,9 @@ function buildDescription(description: RawDesc, attacker: Pokemon, defender: Pok
   output += description.attackerName + ' ';
   if (description.isHelpingHand) {
     output += 'Helping Hand ';
+  }
+  if (description.isCharge) {
+    output += 'Charged ';
   }
   if (description.isFlowerGiftAttacker) {
     output += 'with an ally\'s Flower Gift ';

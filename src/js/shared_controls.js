@@ -1008,7 +1008,9 @@ function createPokemon(pokeInfo) {
 		// FIXME the Pokemon constructor expects non-dynamaxed HP
 		if (isDynamaxed) curHP = Math.floor(curHP / 2);
 		var types = [pokeInfo.find(".type1").val(), pokeInfo.find(".type2").val()];
-		return new calc.Pokemon(gen, name, {
+		// Field-panel per-side toggles (Salt Cure / Nightmare / Power Trick) — L = p1, R = p2.
+		var side = pokeInfo.attr("id") === "p2" ? "R" : "L";
+		var pkmn = new calc.Pokemon(gen, name, {
 			level: ~~pokeInfo.find(".level").val(),
 			ability: ability,
 			abilityOn: pokeInfo.find(".abilityToggle").is(":checked"),
@@ -1018,7 +1020,8 @@ function createPokemon(pokeInfo) {
 			ivs: ivs,
 			evs: evs,
 			isDynamaxed: isDynamaxed,
-			isSaltCure: pokeInfo.find(".saltcure").is(":checked"),
+			isSaltCure: pokeInfo.find(".saltcure").is(":checked") || $("#saltCure" + side).prop("checked"),
+			isNightmare: $("#nightmare" + side).prop("checked"),
 			alliesFainted: parseInt(pokeInfo.find(".alliesFainted").val()),
 			boostedStat: pokeInfo.find(".boostedStat").val() || undefined,
 			teraType: teraType,
@@ -1037,6 +1040,12 @@ function createPokemon(pokeInfo) {
 				types: types
 			}
 		});
+		// Power Trick — swap Atk and Def of the acting Pokémon.
+		if ($("#powerTrick" + side).prop("checked")) {
+			var t = pkmn.rawStats.atk; pkmn.rawStats.atk = pkmn.rawStats.def; pkmn.rawStats.def = t;
+			t = pkmn.stats.atk; pkmn.stats.atk = pkmn.stats.def; pkmn.stats.def = t;
+		}
+		return pkmn;
 	}
 }
 
@@ -1115,6 +1124,8 @@ function createField() {
 	var isAuroraVeil = [$("#auroraVeilL").prop("checked"), $("#auroraVeilR").prop("checked")];
 	var isBattery = [$("#batteryL").prop("checked"), $("#batteryR").prop("checked")];
 	var isPowerSpot = [$("#powerSpotL").prop("checked"), $("#powerSpotR").prop("checked")];
+	var isSteelySpirit = [$("#steelySpiritL").prop("checked"), $("#steelySpiritR").prop("checked")];
+	var isCharge = [$("#chargeL").prop("checked"), $("#chargeR").prop("checked")];
 	// TODO: support switching in as well!
 	var isSwitchingOut = [$("#switchingL").prop("checked"), $("#switchingR").prop("checked")];
 
@@ -1139,6 +1150,8 @@ function createField() {
 			isAuroraVeil: isAuroraVeil[i],
 			isBattery: isBattery[i],
 			isPowerSpot: isPowerSpot[i],
+			isSteelySpirit: isSteelySpirit[i],
+			isCharge: isCharge[i],
 			isSwitching: isSwitchingOut[i] ? 'out' : undefined
 		});
 	};
@@ -1323,6 +1336,11 @@ function clearField() {
 	$("#switchingL").prop("checked", false);
 	$("#switchingR").prop("checked", false);
 	$("input:checkbox[name='terrain']").prop("checked", false);
+	$("#magicroom, #wonderroom").prop("checked", false);
+	["auroraVeil", "friendGuard", "battery", "powerSpot", "steelySpirit", "charge",
+	 "powerTrick", "saltCure", "nightmare"].forEach(function (b) {
+		$("#" + b + "L, #" + b + "R").prop("checked", false);
+	});
 }
 
 function getSetOptions(sets) {

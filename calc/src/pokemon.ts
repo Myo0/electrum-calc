@@ -22,6 +22,7 @@ export class Pokemon implements State.Pokemon {
   isDynamaxed?: boolean;
   dynamaxLevel?: number;
   isSaltCure?: boolean;
+  isNightmare?: boolean;
   alliesFainted?: number;
   boostedStat?: I.StatIDExceptHP | 'auto';
   item?: I.ItemName;
@@ -67,6 +68,7 @@ export class Pokemon implements State.Pokemon {
     this.dynamaxLevel = this.isDynamaxed
       ? (options.dynamaxLevel === undefined ? 10 : options.dynamaxLevel) : undefined;
     this.isSaltCure = !!options.isSaltCure;
+    this.isNightmare = !!options.isNightmare;
     this.alliesFainted = options.alliesFainted;
     this.boostedStat = options.boostedStat;
     this.teraType = options.teraType;
@@ -169,6 +171,7 @@ export class Pokemon implements State.Pokemon {
       isDynamaxed: this.isDynamaxed,
       dynamaxLevel: this.dynamaxLevel,
       isSaltCure: this.isSaltCure,
+      isNightmare: this.isNightmare,
       alliesFainted: this.alliesFainted,
       boostedStat: this.boostedStat,
       item: this.item,

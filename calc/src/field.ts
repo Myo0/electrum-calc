@@ -95,6 +95,7 @@ export class Side implements State.Side {
   isBattery: boolean;
   isPowerSpot: boolean;
   isSteelySpirit: boolean;
+  isCharge: boolean;
   isSwitching?: 'out' | 'in';
 
   constructor(side: State.Side = {}) {
@@ -118,6 +119,7 @@ export class Side implements State.Side {
     this.isBattery = !!side.isBattery;
     this.isPowerSpot = !!side.isPowerSpot;
     this.isSteelySpirit = !!side.isSteelySpirit;
+    this.isCharge = !!side.isCharge;
     this.isSwitching = side.isSwitching;
   }
 
