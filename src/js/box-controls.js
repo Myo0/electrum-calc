@@ -192,35 +192,6 @@ function reloadEncounters() {
     });
 }
 
-function getDupes() {
-    if (!SETTINGS.dupeTracker) return [];
-    var dupes = SETTINGS.dupes.slice();
-    var customSets = JSON.parse(localStorage.customsets ?? '{}');
-    for (var i in customSets) {
-        var species = SPECIES[toID(i)];
-        if (species.baseSpecies) species = SPECIES[species.baseSpecies];
-        while (species.prevo) species = SPECIES[species.prevo];
-        if (!dupes.includes(species.id)) dupes.push(species.id);
-    }
-    return dupes;
-}
-
-function getDupedLocations() {
-    if (!SETTINGS.dupeTracker) return [];
-    var dupes = SETTINGS.dupes.slice();
-    var customSets = JSON.parse(localStorage.customsets ?? '{}');
-    for (var i in customSets) {
-        var species = customSets[i];
-        for (var j in species) {
-            var set = species[j];
-            if (!set.data.location) continue;
-            var location = LOCATIONS[toID(set.data.location)];
-            if (!dupes.includes(location.id)) dupes.push(location.id);
-        }
-    }
-    return dupes;
-}
-
 $(document).ready(function() {
     reloadEncounters();
 

@@ -444,6 +444,25 @@ function parseMegaStoneMap(idToName) {
   return out;
 }
 
+// src/battle/mega.c sMegaTable[] -> { "<Stone Name>": { base: "SPECIES_X", mega: "X-Mega[-Y]" } }
+// via .monindex + .form (1-based index into the base's form list).
+function parseMegaStoneToForm(idToName) {
+  const t = read('src/battle/mega.c');
+  const s = t.indexOf('sMegaTable[]');
+  const tbl = t.slice(s, t.indexOf('\n};', s));
+  const out = {};
+  const re = /\.monindex\s*=\s*(SPECIES_[A-Z0-9_]+)\s*,[\s\S]*?\.itemindex\s*=\s*(ITEM_[A-Z0-9_]+)\s*,[\s\S]*?\.form\s*=\s*(\d+)/g;
+  let m;
+  while ((m = re.exec(tbl))) {
+    const [, base, itemConst, form] = m;
+    const stone = idToName[itemConst];
+    const formConst = (FORM_BY_BASE_AND_INDEX[base] || [])[+form - 1];
+    const mega = formConst && SPECIES_CONST_TO_CALCKEY[formConst];
+    if (stone && mega) out[stone] = {base, mega};
+  }
+  return out;
+}
+
 // itemdata.c  ->  Set of ITEM_* consts with an in-battle effect: a real hold effect,
 // or meaningful Fling power (>= 50, i.e. notable Fling fodder like Iron Ball / Big Nugget).
 // "no hold effect" sentinels: 0, HOLD_EFFECT_NONE, SOUBI_NONE.
@@ -620,6 +639,8 @@ function extractTrainers() {
   const className = constToBankName('include/constants/trainerclass.h', 'TRAINERCLASS_', 730);
   const itemName = itemConstToName();
   const moveName = moveConstToName();
+  const megaStoneToForm = parseMegaStoneToForm(itemName);   // stone name -> {base, mega}
+  const megaConverted = [];   // "<trainer> : <mega>" for the run summary
 
   const IV_ORDER = ['hp', 'at', 'df', 'sp', 'sa', 'sd']; // hg-engine setIvs: hp,atk,def,speed,spatk,spdef
 
@@ -660,6 +681,16 @@ function extractTrainers() {
 
       const item = (scalar(mon, 'item') || '').trim();
       if (item && item !== 'ITEM_NONE' && itemName[item]) set.item = itemName[item];
+
+      // Trainer AI always mega-evolves at the first opportunity, so a mon holding
+      // its own mega stone is effectively always in mega form -> load the mega
+      // directly (and let the mega's own ability apply).
+      const _ms = set.item && megaStoneToForm[set.item];
+      if (_ms && _ms.base === (mwf ? mwf[1] : spSym)) {
+        species = _ms.mega;
+        delete set.ability;
+        megaConverted.push(`${cls} ${tname} : ${_ms.mega}`.trim());
+      }
 
       const nat = (scalar(mon, 'nature') || '').trim();
       if (nat && nat.startsWith('NATURE_')) set.nature = titleWord(nat.slice(7).replace(/_/g, ' '));
@@ -813,13 +844,39 @@ function extractTrainers() {
     }
   }
 
+  // Overworld field conditions by area (user-verified). Trainer keys are
+  // "<area> · <disp>" (with an optional " #N" slot suffix), so match the area
+  // prefix. Values are calc weather-radio ids: rain/snow/fog, plus "gravity"
+  // which toggles the #gravity checkbox instead. Fog is informational in the
+  // calc (only Solar Beam / Solar Blade take a -50% BP hit under it).
+  const AREA_WEATHER = {
+    'Route 41': 'rain',
+    'Lake of Rage': 'rain',
+    'Mahogany Gym': 'snow',
+    'Ice Path (1F)': 'snow',
+    'Ice Path (B1F)': 'snow',
+    'Ice Path (B2F)': 'snow',
+    'Goldenrod Radio Tower (Observation Deck)': 'gravity',
+    'Ecruteak Gym': 'fog',
+  };
+  const WEATHER_TRAINERS = {rain: [], snow: [], fog: [], gravity: []};
+  for (const k of Object.keys(PARTY_ORDER)) {
+    const w = AREA_WEATHER[k.split(' · ')[0]];
+    if (w) WEATHER_TRAINERS[w].push(k);
+  }
+
   writeJsGlobals('electrum_sets.js', {
     SETDEX_ELECTRUM: SETDEX,
     PARTY_ORDER_ELECTRUM: PARTY_ORDER,
     TRAINER_GROUPS_ELECTRUM: GROUPS,
     DOUBLE_BATTLES_ELECTRUM: DOUBLE_BATTLES,
     DOUBLE_FORMAT_ELECTRUM: [...new Set(DOUBLE_FORMAT)],
+    WEATHER_TRAINERS_ELECTRUM: WEATHER_TRAINERS,
   });
+  console.log(`trainers: overworld field conditions -> ` +
+    Object.entries(WEATHER_TRAINERS).map(([w, a]) => `${w}:${a.length}`).join(' '));
+  console.log(`trainers: ${megaConverted.length} mon(s) holding their mega stone loaded as the mega form` +
+    (megaConverted.length ? `:\n   ` + [...new Set(megaConverted)].join('\n   ') : ''));
   console.log(`trainers: ${Object.keys(PARTY_ORDER).length} in dropdown` +
     (manifest[0] === null ? '' : ` (${matched}/${csvTotal} spreadsheet trainers matched to ROM, ${unmatched.length} sheet-only)`) +
     ` -> ${Object.keys(SETDEX).length} species in SETDEX_ELECTRUM`);

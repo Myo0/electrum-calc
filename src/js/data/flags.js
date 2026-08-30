@@ -705,7 +705,7 @@ const FLAGS_PK = {
             // Pokémon League
             "Elite Four Bertha"
         ],
-        hail: [
+        snow: [
             // Eterna Forest
             "Galactic Uranus #1",
             "Galactic Francisco #1",

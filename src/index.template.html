@@ -3,13 +3,11 @@
 
 <head>
     <meta charset="UTF-8" />
-    <title>Platinum Kaizo Damage Calculator</title>
+    <title>Electrum Damage Calculator</title>
 	 <link rel="icon" type="image/x-icon" href="./img/favicon.png">
     <link type="text/css" rel="stylesheet" href="./js/vendor/select2/select2.css" />
     <link type="text/css" rel="stylesheet" href="./css/main.css?" />
-    <link type="text/css" rel="stylesheet" href="./css/dex.css?" />
     <link type="text/css" rel="stylesheet" href="./css/encounters.css?" />
-    <link type="text/css" rel="stylesheet" href="./css/map.css?" />
     <link type="text/css" rel="stylesheet" href="./css/settings.css?" />
     <link type="text/css" rel="stylesheet" href="./css/vendor/bootstrap.css" />
     <link type="text/css" rel="stylesheet" href="./css/dark-theme.css" id="dark-theme-styles">
@@ -27,8 +25,6 @@
 
         VERSION = "{VERSION}";
         CHANGELOG = "{CHANGELOG}";
-        CURRENT_LUA_VERSION = "{CURRENT_LUA_VERSION}";
-        MINIMUM_LUA_VERSION = "{MINIMUM_LUA_VERSION}";
     </script>
 </head>
 
@@ -36,7 +32,7 @@
     <div class="hide" id="popup-container"></div>
 
     <div class="wrapper" id="calc-wrapper">
-        <span class="title-text">Platinum Kaizo Damage Calculator</span>
+        <span class="title-text">Electrum Damage Calculator</span>
         <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
         <div class="settings" aria-label="Settings" role="region">
             <span class="genSelection hide" aria-labelledby="selectGenInstruction" role="radiogroup" title="Select the generation.">
@@ -649,7 +645,6 @@
                     <div class="tag-partner hide">
                         <legend align="center">Doubles' Partner</legend>
                         <div id="tag-partner" class="mon-container"></div>
-                        <div id="ai-flags-partner" class="ai-flags-box hide"></div>
                     </div>
                     <hr />
                     <input class="teambox-searchbar" type="text" placeholder="Search...">
@@ -694,8 +689,8 @@
                             <label class="btn btn-small btn-mid" for="rain">Rain</label>
                             <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Sand" id="sand" />
                             <label class="btn btn-small btn-mid" for="sand">Sand</label>
-                            <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Hail" id="hail" />
-                            <label class="btn btn-small btn-mid" for="hail">Hail</label>
+                            <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Snow" id="snow" />
+                            <label class="btn btn-small btn-mid" for="snow">Snow</label>
                             <input class="visually-hidden calc-trigger" type="radio" name="weather" value="Fog" id="fog" />
                             <label class="btn btn-small btn-right" for="fog">Fog</label>
                         </div>
@@ -1391,11 +1386,9 @@
                     <legend align="center">Enemy</legend>
                     <legend align="center">Team</legend>
                     <div id="enemy" class="mon-container"></div>
-                    <div id="ai-flags-team" class="ai-flags-box hide"></div>
                     <div class="enemy-tag hide">
                         <legend align="center">Doubles' Partner</legend>
                         <div id="enemy-tag" class="mon-container"></div>
-                        <div id="ai-flags-tag" class="ai-flags-box hide"></div>
                     </div>
                     <hr />
                     <select id="trainer-select" title="Jump to a trainer"></select>
@@ -1428,7 +1421,6 @@
         <script type="text/javascript" src="./calc/data/species.js?"></script>
         <script type="text/javascript" src="./js/data/flags.js?"></script>
         <script type="text/javascript" src="./js/data/party_order.js?"></script>
-        <script type="text/javascript" src="./js/data/trainer_flags.js?"></script>
         <script type="text/javascript" src="./js/data/sets.js?"></script>
         <script type="text/javascript" src="./js/data/electrum_sets.js?"></script>
         <script type="text/javascript" src="./js/data/electrum_save_maps.js?"></script>
@@ -1459,10 +1451,7 @@
         <script type="text/javascript" src="./js/shared_controls.js?"></script>
         <script type="text/javascript" src="./js/index_randoms_controls.js?"></script>
         <script type="text/javascript" src="./js/moveset_import.js?"></script>
-        <script type="text/javascript" src="./js/dex-controls.js?"></script>
         <script type="text/javascript" src="./js/data/dex/abilities.js?"></script>
-        <script type="text/javascript" src="./js/data/dex/categories.js?"></script>
-        <script type="text/javascript" src="./js/data/dex/encounter_methods.js?"></script>
         <script type="text/javascript" src="./js/data/dex/items.js?"></script>
         <script type="text/javascript" src="./js/data/dex/locations.js?"></script>
         <script type="text/javascript" src="./js/data/dex/moves.js?"></script>
@@ -1471,11 +1460,10 @@
         <script type="text/javascript" src="./js/data/dex/stats.js?"></script>
         <script type="text/javascript" src="./js/data/dex/types.js?"></script>
         <script type="text/javascript" src="./js/box-controls.js?"></script>
-        <script type="text/javascript" src="./js/map-controls.js?"></script>
     </div>
 
     <div class="wrapper hide" id="box-wrapper">
-        <span class="title-text">Platinum Kaizo Damage Calculator</span>
+        <span class="title-text">Electrum Damage Calculator</span>
         <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
         <div class="settings" aria-label="Settings" role="region"></div>
         <hr />
@@ -1494,26 +1482,11 @@
     </div>
 
     <div class="wrapper hide" id="settings-wrapper">
-        <span class="title-text">Platinum Kaizo Damage Calculator</span>
+        <span class="title-text">Electrum Damage Calculator</span>
         <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
         <div class="settings" aria-label="Settings" role="region"></div>
         <hr />
         <fieldset class="settings-container">
-            <p class="label" align="center">Gender</p>
-            <span class="genderSelection" aria-labelledby="selectGenderInstruction" role="radiogroup" title="Select your trainer gender.">
-                <span class="visually-hidden" id="selectGenderInstruction">Select your trainer gender.</span>
-                <input class="visually-hidden" type="radio" name="gender" value="Male" id="male" checked="checked" /><label class="btn btn-left" for="male">Male</label>
-                <input class="visually-hidden" type="radio" name="gender" value="Female" id="female" /><label class="btn btn-right" for="female">Female</label>
-            </span>
-            <hr />
-            <p class="label" align="center">Starter</p>
-            <span class="starterSelection" aria-labelledby="selectStarterInstruction" role="radiogroup" title="Select your starter Pokémon.">
-                <span class="visually-hidden" id="selectStarterInstruction">Select your starter Pokémon.</span>
-                <input class="visually-hidden" type="radio" name="starter" value="Turtwig" id="turtwig" checked="checked" /><label class="btn btn-wide btn-left" for="turtwig">Turtwig</label>
-                <input class="visually-hidden" type="radio" name="starter" value="Chimchar" id="chimchar" /><label class="btn btn-wide btn-mid" for="chimchar">Chimchar</label>
-                <input class="visually-hidden" type="radio" name="starter" value="Piplup" id="piplup" /><label class="btn btn-wide btn-right" for="piplup">Piplup</label>
-            </span>
-            <hr />
             <p class="label" align="center">Theme</p>
             <span class="themeSelection" aria-labelledby="selectThemeInstruction" role="radiogroup" title="Select the calculator theme.">
                 <span class="visually-hidden" id="selectThemeInstruction">Select the calculator theme.</span>
@@ -1521,40 +1494,17 @@
                 <input class="visually-hidden" type="radio" name="theme" value="Light" id="light" /><label class="btn btn-right" for="light">Light</label>
             </span>
             <hr />
-            <p class="label" align="center">QoL Features</p>
-            <!-- <span aria-labelledby="selectSwitchInInstruction" role="checkbox" title="Enable the Switch-In Guide?">
-                <div hidden id="selectSwitchInInstruction">Enable the Switch-In Guide?</div>
-                <input class="visually-hidden" type="checkbox" id="switchInGuide" checked="checked" />
-                <label class="btn btn-xxxwide btn-left" for="switchInGuide">Switch-In Guide</label>
-            </span> -->
-            <span aria-labelledby="selectDupeTrackerInstruction" role="checkbox" title="Enable the duplicate tracker?">
-                <div hidden id="selectDupeTrackerInstruction">Enable the duplicate tracker?</div>
-                <input class="visually-hidden" type="checkbox" id="dupeTracker" checked="checked" />
-                <label class="btn btn-xxxwide btn-left" for="dupeTracker">Dupe Tracker</label>
+            <p class="label" align="center">Damage notation</p>
+            <span class="notationSelection" aria-labelledby="selectNotationInstruction" role="radiogroup" title="Show damage as a percentage of the target's HP or as raw HP.">
+                <span class="visually-hidden" id="selectNotationInstruction">Show damage as a percentage of HP or as raw HP.</span>
+                <input class="visually-hidden" type="radio" name="notation" value="%" id="notation-percent" checked="checked" /><label class="btn btn-wide btn-left" for="notation-percent">Percent</label>
+                <input class="visually-hidden" type="radio" name="notation" value="HP" id="notation-hp" /><label class="btn btn-wide btn-right" for="notation-hp">HP</label>
             </span>
-            <span aria-labelledby="selectAIFlagsInstruction" role="checkbox" title="Show AI flags below trainer parties?">
-                <div hidden id="selectAIFlagsInstruction">Show AI flags below enemy trainer parties?</div>
-                <input class="visually-hidden" type="checkbox" id="showAIFlags" checked="checked" />
-                <label class="btn btn-xxxwide btn-right" for="showAIFlags">AI Flags</label>
-            </span>
-            <hr />
-            <p class="label" align="center">Lua Script</p>
-            <span class="starterSelection" aria-labelledby="selectLuaScriptInstruction" role="radiogroup" title="Select your preferred Lua script.">
-                <span class="visually-hidden" id="selectLuaScriptInstruction">Select your preferred Lua script.</span>
-                <input class="visually-hidden" type="radio" name="luaScript" value="PK_Script" id="pk_script" checked="checked" /><label class="btn btn-xwide btn-left" for="pk_script">PK_Script</label>
-                <input class="visually-hidden" type="radio" name="luaScript" value="vs-link-ersatz" id="vs-link-ersatz" /><label class="btn btn-xwide btn-right" for="vs-link-ersatz">vs-link-ersatz</label>
-            </span>
-            <hr />
-            <p class="label" align="center">Additional Dupes</p>
-            <textarea id="dupes" placeholder="Enter each Pokémon/location in a separate line..."></textarea>
         </fieldset>
     </div>
 
-    <div class="credits">Maintained by anastarawneh
-        <br />Forked from the <a href="https://calc.pokemonshowdown.com/" class="links-lighten" target="_blank">Smogon Damage Calculator</a>
-        <li><a href="https://git.anastarawneh.com/anas/PKCalc" class="links-lighten" target="_blank">Source Code</a></li></ul>
-        <li><a href="https://git.anastarawneh.com/anas/PKCalc/issues" class="links-lighten" target="_blank">Issue Tracker</a></li>
-        <li><a href="https://github.com/anastarawneh/PKLuaScript/releases/latest" class="links-lighten" target="_blank">Lua Script</a></li>
+    <div class="credits">Electrum Damage Calculator &mdash; for the Pok&eacute;mon Electrum romhack
+        <br />Forked from <a href="https://git.anastarawneh.com/anas/PKCalc" class="links-lighten" target="_blank">PKCalc</a> by anastarawneh, itself forked from the <a href="https://calc.pokemonshowdown.com/" class="links-lighten" target="_blank">Smogon Damage Calculator</a>
 
         <button class="hide" type="button" id="dark-theme-toggle"></button>
         <script type="text/javascript" src="./js/dark-theme-toggle.js?"></script>

@@ -7,17 +7,14 @@ const crypto = require('crypto');
 
 const rootDir = '.';
 
-const VERSION = "1.7.55";
+const VERSION = "2.0.0";
 const CHANGELOG = `
-- Moved Pokétch Co. to a more accurate position in the location list.
-- Fixed Chestnut showing as Magcargo instead of Slugma in the dex.
-- Fixed damage colors using 0 HP for damage calcs, affecting results for moves/abilities that use HP to calculate damage.
-- Fixed ctrl-clicking a location encounter not working for encounters with level ranges. It now loads the moveset for the highest level.
+Electrum Damage Calculator - built for the Pokémon Electrum romhack.
 
-If you're new here, make sure to check out the Settings tab and set your selected trainer gender and starter Pokémon, in order for the calculator to navigate to the correct rival sets. Good luck, have fun!`
+Species, moves, abilities, items and trainer teams are pulled straight from the
+hg-engine source. Custom abilities, Frostbite, and the Electrum damage tweaks are
+modelled. Import a save from the Import panel to load your party and PC boxes.`
 .trim().replaceAll("\n", "\\n").replaceAll('"', "'");
-const CURRENT_LUA_VERSION = "1.5.2";
-const MINIMUM_LUA_VERSION = "1.4";
 
 // update version
 function makeCachebuster(template, output) {
@@ -36,9 +33,7 @@ function makeCachebuster(template, output) {
 		return b + '="./' + c + '?' + hash + '"';
 	}).replace(/\.template\.html/g, '.html')
 	  .replace("{VERSION}", VERSION)
-	  .replace("{CHANGELOG}", CHANGELOG)
-	  .replace("{CURRENT_LUA_VERSION}", CURRENT_LUA_VERSION)
-	  .replace("{MINIMUM_LUA_VERSION}", MINIMUM_LUA_VERSION);
+	  .replace("{CHANGELOG}", CHANGELOG);
 	process.stdout.write("Writing new `" + output + "` file... ");
 	fs.writeFileSync(path.resolve(rootDir, output), indexContents);
 	console.log("DONE");

@@ -517,7 +517,14 @@ function getMoves(currentPoke, rows, offset) {
 			if (rows[x][0] == "-") {
 				movesFound = true;
 				var move = rows[x].substr(2, rows[x].length - 2).replace("[", "").replace("]", "").replace("  ", "").trim();
-				if (toID(move) in MOVES) move = MOVES[toID(move)].calcName;
+				if (toID(move) in MOVES) {
+					move = MOVES[toID(move)].calcName;
+				} else if (typeof calc !== "undefined" && calc.MOVES && calc.MOVES[9]) {
+					// dex MOVES is gen <=4 only; fall back to the calc's own
+					// (name-keyed) table so Gen-5+ moves resolve to their canonical name.
+					var mk = Object.keys(calc.MOVES[9]).filter(function (k) { return toID(k) === toID(move); })[0];
+					if (mk) move = mk;
+				}
 				moves.push(move);
 			} else {
 				if (movesFound == true) {
@@ -626,8 +633,10 @@ function addSets(pokes, name) {
 		currentRow = rows[i].split(/[()@]/);
 		for (var j = 0; j < currentRow.length; j++) {
 			currentRow[j] = checkExeptions(currentRow[j].trim());
-			if (calc.SPECIES[4][currentRow[j].trim()] !== undefined) {
-				currentPoke = JSON.parse(JSON.stringify(calc.SPECIES[4][currentRow[j].trim()]));
+			// Electrum data lives in the gen-9 slot (calc.SPECIES[9]); the old
+			// gen-4 lookup couldn't see Kalos+ mons or any mega form.
+			if (calc.SPECIES[9][currentRow[j].trim()] !== undefined) {
+				currentPoke = JSON.parse(JSON.stringify(calc.SPECIES[9][currentRow[j].trim()]));
 				currentPoke.data = {id: "", location: ""};
 				currentPoke.name = currentRow[j].trim();
 				currentPoke.gender = getGenderFromRow(currentRow, j + 1);

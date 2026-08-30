@@ -3,7 +3,7 @@ $("#calc").prop("checked", true);
 $(".tab").on({
     click: function() {
         var tab = $(this).attr("id");
-        window.location = `#/${tab}${tab == "dex" && LAST_DEX_ENTRY ? `/${LAST_DEX_ENTRY}` : ""}`;
+        window.location = `#/${tab}`;
     }
 });
 
@@ -11,12 +11,10 @@ CURRENT_TAB = "calc";
 function changeTab(tab) {
     if (tab == CURRENT_TAB) return;
 	$(".wrapper").hide();
-    if (!["calc", "dex", "box", "map", "settings"].includes(tab)) tab = "calc";
+    if (!["calc", "box", "settings"].includes(tab)) tab = "calc";
     $(`#${tab}-wrapper`).show();
     $(".tabSelection").detach().appendTo(`#${tab}-wrapper .settings`);
     $(`#${tab}:radio[name='tab']`).prop("checked", true).change();
-    if (tab == "dex") $(".dex-searchbar").val("").trigger("input").select();
-    else if (tab == "map") refreshMapDupes();
     CURRENT_TAB = tab;
 }
 
@@ -27,10 +25,6 @@ function navigate(hash) {
     hash = hash.split("#/")[1];
     var tab = hash.split("/")[0];
     if (tab != CURRENT_TAB) changeTab(tab);
-    if (tab == "dex") {
-        var target = hash.split(/\/(.*)/s);
-        if (target.length > 1) loadDexEntry(target[1]);
-    }
 }
 
 $(window).on("ready popstate", function() {
