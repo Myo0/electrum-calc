@@ -263,7 +263,7 @@ $(".ability").bind("keyup change", function () {
 		$(this).closest(".poke-info").find(moveSelector).find(".move-hits").val(moveHits);
 	}
 
-	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Minus', 'Plus', 'Slow Start', 'Unburden', 'Stakeout', 'Teraform Zero'];
+	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Illuminate', 'Minus', 'Plus', 'Slow Start', 'Unburden', 'Stakeout', 'Teraform Zero'];
 
 	if (TOGGLE_ABILITIES.indexOf(ability) >= 0) {
 		$(this).closest(".poke-info").find(".abilityToggle").show();
@@ -1262,7 +1262,10 @@ $(".gen").change(function () {
 				baseStats: _d.bs ? {hp: _d.bs.hp, atk: _d.bs.at, def: _d.bs.df, spa: _d.bs.sa, spd: _d.bs.sd, spe: _d.bs.sp} : undefined,
 				types: (_d.types || []).map(toID),
 				abilities: _d.abilities ? [_d.abilities[0]] : [],
-				baseSpecies: _d.baseSpecies, otherFormes: _d.otherFormes,
+				// SPECIES is id-keyed and callers do SPECIES[x.baseSpecies]; the calc dex
+				// stores these as display names, so normalise to ids or the lookup misses.
+				baseSpecies: _d.baseSpecies ? toID(_d.baseSpecies) : undefined,
+				otherFormes: _d.otherFormes ? _d.otherFormes.map(toID) : undefined,
 				learnset: [], available: true
 			};
 		}

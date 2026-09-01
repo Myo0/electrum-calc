@@ -108,7 +108,10 @@
             }
             .item {
                 img {
-                    width: 20px;
+                    width: 32px;
+                    height: 32px;
+                    vertical-align: middle;
+                    image-rendering: pixelated;
                 }
             }
         }

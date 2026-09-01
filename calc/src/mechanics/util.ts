@@ -231,6 +231,27 @@ export function checkIntimidate(gen: Generation, source: Pokemon, target: Pokemo
       target.boosts.spa = Math.min(6, target.boosts.spa + 2);
     }
   }
+
+  // Electrum: Illuminate is an Intimidate clone that drops Special Attack on switch-in.
+  const spaBlocked =
+    target.hasAbility('Clear Body', 'White Smoke', 'Full Metal Body') ||
+    (gen.num >= 8 && target.hasAbility('Inner Focus', 'Own Tempo', 'Oblivious', 'Scrappy')) ||
+    target.hasItem('Clear Amulet');
+  if (gen.num >= 8 && source.hasAbility('Illuminate') && source.abilityOn && !spaBlocked) {
+    if (target.hasAbility('Contrary')) {
+      target.boosts.spa = Math.min(6, target.boosts.spa + 1);
+    } else if (target.hasAbility('Simple')) {
+      target.boosts.spa = Math.max(-6, target.boosts.spa - 2);
+    } else {
+      target.boosts.spa = Math.max(-6, target.boosts.spa - 1);
+    }
+    if (target.hasAbility('Competitive')) {
+      target.boosts.spa = Math.min(6, target.boosts.spa + 2);
+    }
+    if (target.hasAbility('Defiant')) {
+      target.boosts.atk = Math.min(6, target.boosts.atk + 2);
+    }
+  }
 }
 
 export function checkDownload(source: Pokemon, target: Pokemon, wonderRoomActive?: boolean) {

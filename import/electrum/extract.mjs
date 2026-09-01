@@ -290,11 +290,29 @@ let SPECIES_CONST_TO_NAME = {};
 // populated by extractSpecies(), reused by extractTrainers().
 let SPECIES_CONST_TO_CALCKEY = {};
 
+// data/Evolutions.c -> Set of SPECIES_* consts that still have a real evolution.
+// The calc keys Eviolite off species.nfe, so without this every mon reads as fully evolved.
+function nfeSpeciesSet() {
+  const set = new Set();
+  const text = readMaybe('data/Evolutions.c');
+  if (!text) return set;
+  const evo = /\{\s*(EVO_[A-Z0-9_]+)\s*,\s*[^,{}]*,\s*(SPECIES_[A-Z0-9_]+)\s*\}/g;
+  for (const {key, body} of entries(text, 'SPECIES_')) {
+    let m;
+    while ((m = evo.exec(body))) {
+      if (m[1] !== 'EVO_NONE' && m[2] !== 'SPECIES_NONE') { set.add(key); break; }
+    }
+    evo.lastIndex = 0;
+  }
+  return set;
+}
+
 function extractSpecies() {
   const text = read('data/Species.c');
   const warnings = [];
 
   const formMap = parseFormTable(); // formConst -> baseConst
+  const nfeSet = nfeSpeciesSet();   // SPECIES_* consts that can still evolve (for Eviolite)
 
   // Pass 1: collect every entry; build const->name (base species only).
   const all = [];
@@ -319,6 +337,7 @@ function extractSpecies() {
     if (isForm) continue;
     if (seenName.has(name)) { skipped++; continue; } // dup display name, no form-table entry
     seenName.add(name);
+    if (nfeSet.has(key)) data.nfe = true;
     out[name] = data;
     SPECIES_CONST_TO_CALCKEY[key] = name;
     base++;
@@ -334,6 +353,7 @@ function extractSpecies() {
     const formeName = `${baseName}${suf}`;
     delete data.gender; // forms inherit gender from the base species
     data.baseSpecies = baseName;
+    if (nfeSet.has(key)) data.nfe = true;
     out[formeName] = data;
     SPECIES_CONST_TO_CALCKEY[key] = formeName;
     if (out[baseName]) (out[baseName].otherFormes ??= []).push(formeName);
@@ -967,6 +987,39 @@ function extractSprites() {
   console.log(`sprites: ${fronts} front sprites -> src/img/dex/large/species/  (${frontsKeyed} keyed transparent, ${unmapped.length} folders unmapped: numbered formes / non-species)`);
 }
 
+const ITEM_ICON_OUT = path.resolve(HERE, '../../src/img/dex/icon/items');
+
+// hg-engine bag icons live at data/graphics/item/<ITEM_ const, lowercased, minus the
+// ITEM_ prefix>.png (see tools/source/dumptools/dump_item_gfx.py). Slots with no real
+// art there are a byte copy of unknown_7a.png -> skip those. Copy to
+// src/img/dex/icon/items/<toID(name)>.png so box-controls' <img
+// src="/img/dex/icon/items/${item.id}.png"> resolves. Same colortype-3 green-key PNG
+// format as the species icons, so splice a tRNS chunk to make palette index 0 transparent.
+function extractItemSprites() {
+  const dir = path.join(SRC, 'data', 'graphics', 'item');
+  if (!fs.existsSync(dir)) { console.log('item sprites: data/graphics/item not found - skipped'); return; }
+  const blankPath = path.join(dir, 'unknown_7a.png');
+  const blank = fs.existsSync(blankPath) ? fs.readFileSync(blankPath) : null;
+  fs.mkdirSync(ITEM_ICON_OUT, {recursive: true});
+  const idToName = itemConstToName();
+  const seen = new Set();
+  let copied = 0, keyed = 0, placeholder = 0, noPng = 0;
+  for (const [k, name] of Object.entries(idToName)) {
+    const id = toID(name);
+    if (!id || seen.has(id)) continue;
+    const src = path.join(dir, k.replace(/^ITEM_/, '').toLowerCase() + '.png');
+    if (!fs.existsSync(src)) { noPng++; continue; }
+    const buf = fs.readFileSync(src);
+    if (blank && buf.equals(blank)) { placeholder++; continue; }
+    const dest = path.join(ITEM_ICON_OUT, `${id}.png`);
+    fs.writeFileSync(dest, buf);
+    if (pngKeyIndex0Transparent(dest)) keyed++;
+    seen.add(id);
+    copied++;
+  }
+  console.log(`item sprites: ${copied} icons -> src/img/dex/icon/items/  (${keyed} keyed transparent, ${placeholder} placeholder-only skipped, ${noPng} consts with no png)`);
+}
+
 /* ------------------------------ save maps ------------------------------ */
 
 // numeric-id -> calc-name maps so the PK4 save parser can resolve hg-engine's
@@ -1058,5 +1111,6 @@ extractAbilities();
 extractItems();
 extractTrainers();
 extractSprites();
+extractItemSprites();
 extractSaveMaps();
 console.log(`Wrote to ${CALC_DATA_OUT}  and  ${UI_DATA_OUT}`);

@@ -305,7 +305,9 @@ function parseSaveFile(data) {
 		alert("Could not read any Pokémon from this save file. Make sure you've saved in-game and exported a fresh .sav / .dsv.");
 		return;
 	}
-	pokes.forEach(function (p) { addToDex(p); });
+	pokes.forEach(function (p) {
+		try { addToDex(p); } catch (e) { console.error("save import: skipped " + (p && p.name), e); }
+	});
 	$(allPokemon("#importedSetsOptions")).css("display", "inline");
 	$(".import-team-text").val("");
 	applyIconColors();
@@ -568,14 +570,15 @@ function addToDex(poke) {
 	}
 
 	var base = SPECIES[toID(poke.name)];
-	if (base && base.baseSpecies) base = SPECIES[base.baseSpecies];
-	while (base && base.prevo) base = SPECIES[base.prevo];
+	if (base && base.baseSpecies) base = SPECIES[toID(base.baseSpecies)] || base;
+	while (base && base.prevo) base = SPECIES[toID(base.prevo)];
 
 	if (dexObject.data && base) for (var i in customsets) {
 		var species = SPECIES[toID(i)];
 		if (!species) continue;
-		if (species.baseSpecies) species = SPECIES[species.baseSpecies];
-		while (species.prevo) species = SPECIES[species.prevo];
+		if (species.baseSpecies) species = SPECIES[toID(species.baseSpecies)] || species;
+		while (species && species.prevo) species = SPECIES[toID(species.prevo)];
+		if (!species) continue;
 		for (var j in customsets[i]) {
 			var set = customsets[i][j];
 			if (set.data.id && set.data.id == dexObject.data.id && species.id == base.id && (poke.name !== i || poke.nameProp !== j)) {

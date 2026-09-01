@@ -9,6 +9,7 @@
     <link type="text/css" rel="stylesheet" href="./css/main.css?" />
     <link type="text/css" rel="stylesheet" href="./css/encounters.css?" />
     <link type="text/css" rel="stylesheet" href="./css/settings.css?" />
+    <link type="text/css" rel="stylesheet" href="./css/ai-guide.css?" />
     <link type="text/css" rel="stylesheet" href="./css/vendor/bootstrap.css" />
     <link type="text/css" rel="stylesheet" href="./css/dark-theme.css" id="dark-theme-styles">
     <!-- Immediately loads the dark theme in order to reduce FOIT -->
@@ -51,6 +52,7 @@
                 <span class="visually-hidden" id="tabSelectionInstruction">Select the current tab.</span>
                 <input class="tab visually-hidden" type="radio" name="tab" id="calc" value="calc" checked="checked" /><label class="btn btn-wide btn-left" for="calc">Calculator</label>
                 <input class="tab visually-hidden" type="radio" name="tab" id="box" value="box" /><label class="btn btn-small btn-mid" for="box">Box</label>
+                <input class="tab visually-hidden" type="radio" name="tab" id="ai" value="ai" /><label class="btn btn-mid" for="ai">Trainer AI</label>
                 <input class="tab visually-hidden" type="radio" name="tab" id="settings" value="settings" /><label class="btn btn-right" for="settings">Settings</label>
             </span>
         </div>
@@ -1563,6 +1565,7 @@
         <script type="text/javascript" src="./calc/index.js?"></script>
         <script type="text/javascript" src="./js/settings-controls.js?"></script>
         <script type="text/javascript" src="./js/link-controls.js?"></script>
+        <script type="text/javascript" src="./js/ai-guide.js?"></script>
         <script type="text/javascript" src="./js/shared_controls.js?"></script>
         <script type="text/javascript" src="./js/index_randoms_controls.js?"></script>
         <script type="text/javascript" src="./js/moveset_import.js?"></script>
@@ -1616,6 +1619,510 @@
                 <input class="visually-hidden" type="radio" name="notation" value="HP" id="notation-hp" /><label class="btn btn-wide btn-right" for="notation-hp">HP</label>
             </span>
         </fieldset>
+    </div>
+
+    <div class="wrapper hide" id="ai-wrapper">
+        <span class="title-text">Electrum Damage Calculator</span>
+        <span class="update-text hide" title="Reload the page to get the latest changes!" onclick="location.reload()">(Update available!)</span>
+        <div class="settings" aria-label="Settings" role="region"></div>
+        <hr />
+
+        <p class="ai-intro">Each turn the AI scores all four of its active Pok&eacute;mon's moves and plays the highest.
+        Every number below is the exact point value from the code.</p>
+
+        <h2 class="ai-section">0 &middot; Scoring basics</h2>
+        <ul class="ai-terse">
+            <li><b>Base:</b> every move starts at <span class="pts">100</span>. Rules add/subtract.</li>
+            <li><b>Damage:</b> the AI takes one random roll of the 16 (85&ndash;100%) as each of its damaging moves'
+            damage, and does the same for the player's moves against its mon; the largest incoming is the
+            <i>worst hit</i>. This is calculated every turn. Status moves do not have any damage calculated.
+                <ul>
+                    <li><span class="mgroup" tabindex="0" data-tip="Double Slap, Comet Punch, Fury Attack, Pin Missile, Spike Cannon, Barrage, Fury Swipes, Bone Rush, Arm Thrust, Bullet Seed, Icicle Spear, Rock Blast, Tail Slap, Water Shuriken, Scale Shot">Multi-hit 2&ndash;5</span>:
+                    &times;3 (Skill Link &times;5, Loaded Dice &times;4). Population Bomb (10-hit): &times;3
+                    (Skill Link &times;10, Loaded Dice &times;5).
+                    <span class="mgroup" tabindex="0" data-tip="Double Kick, Bonemerang, Double Hit, Dual Chop, Gear Grind, Dragon Darts, Dual Wingbeat, Twin Beam, Tachyon Cutter, Double Iron Bash, Twineedle">Fixed 2-hit</span>: &times;2.
+                    <span class="mgroup" tabindex="0" data-tip="Triple Dive, Surging Strikes">Fixed 3-hit</span>: &times;3.
+                    Triple Kick / Triple Axel: Full damage of the 3 hits.</li>
+                    <li>Fixed damage known exactly: Seismic Toss / Night Shade = level, Sonic Boom 20, Dragon Rage 40,
+                    Super Fang / Nature's Madness = half current HP, Endeavor = target HP minus user HP.</li>
+                    <li>Focus Sash at full HP: a would-be OHKO from a single-hit move is capped at HP&minus;1, so the
+                    AI won't see it. The AI does see a multi-hit OHKO through Sash.</li>
+                </ul>
+            </li>
+            <li><b>Speed check:</b> does the AI outspeed the opponent this turn? Uses every speed factor in play
+            (stat stages, paralysis, Tailwind, Trick Room, items, abilities), but ignores move priority (judged per
+            move). Verdict is <i>faster</i>, <i>slower</i>, or <i>speed tie</i>, and drives the kill and priority
+            rules. Custap Berry at 25% HP or less counts as faster.</li>
+            <li><b>Pick:</b> the highest-scoring move. If two or more moves tie for the top score, it picks randomly
+            between them, unless the AI expects to be KO'd this turn and is slower than the player's mon (not a speed
+            tie), in which case it takes a priority move from the tied set if one is there.</li>
+            <li><b>Doubles:</b> scores every move against every target, then picks the target with the highest-scoring
+            move and the highest-scoring move against it. If two or more targets tie for the top move-score, the target
+            is chosen randomly.</li>
+            <li><b>Choice-locked / Encored move:</b> <span class="pts plus">+100</span>.
+            <b><span class="mgroup" tabindex="0" data-tip="Gigaton Hammer, Blood Moon, Hyper Beam, Giga Impact, Blast Burn, Hydro Cannon, Frenzy Plant, Rock Wrecker, Roar of Time, Prismatic Laser, Meteor Assault, Eternabeam">No-repeat move</span></b>
+            used last turn: <span class="pts minus">&minus;20</span>.</li>
+            <li>Some rules only apply on a random roll, written as "X% chance". A dotted
+            <span class="mgroup" tabindex="0" data-tip="Hover any dotted term for the full list of moves it covers.">term</span>
+            hovers a full move list.</li>
+        </ul>
+
+        <h2 class="ai-section">A &middot; Damaging moves</h2>
+        <p><b>Kill</b> = damage roll &ge; target's current HP. Everything in this group is added together.</p>
+
+        <p class="ai-group">Damage / kill bonuses</p>
+        <p class="rule"><span class="cond">Highest-damage move, <i>or</i> any kill</span> <span class="pts plus">+6</span>,
+        20% of the time <span class="pts plus">+8</span></p>
+        <p class="rule"><span class="cond">Fast kill</span> (AI first / speed tie / priority / Grassy Glide in Grassy
+        Terrain) additional <span class="pts plus">+6</span>, for a total of <span class="pts plus">+12</span>,
+        20% of the time <span class="pts plus">+14</span></p>
+        <p class="rule"><span class="cond">Slow kill</span> (KO lands, AI second) additional <span class="pts plus">+3</span>,
+        for a total of <span class="pts plus">+9</span>, 20% of the time <span class="pts plus">+11</span></p>
+        <p class="rule"><span class="cond">Kill + Moxie / Beast Boost / Chilling Neigh / Grim Neigh / Eelevate</span>
+        additional <span class="pts plus">+1</span> (fast kill total <span class="pts plus">+13</span> / <span class="pts plus">+15</span>,
+        slow kill total <span class="pts plus">+10</span> / <span class="pts plus">+12</span>)</p>
+        <p class="rule"><span class="cond">Priority move + AI will be KO'd, AI slower <i>or</i> AI faster/tie but foe
+        also has priority</span> additional <span class="pts plus">+11</span> (a priority kill here reaches
+        <span class="pts plus">+23</span>, 20% of the time <span class="pts plus">+25</span>)</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Karate Chop, Cut, Razor Leaf, Crabhammer, Slash, Aeroblast, Cross Chop, Air Cutter, Leaf Blade, Night Slash, Shadow Claw, Psycho Cut, Stone Edge, Attack Order, Spacial Rend, Drill Run, Snipe Shot, Aqua Cutter">High-crit move</span> + super-effective</span> 50% chance to add <span class="pts plus">+1</span></p>
+        <p class="rule"><span class="cond">Neither bonus:</span> Explosion / Self-Destruct, Rollout / Ice Ball, Final
+        Gambit. <span class="cond">No damage bonus:</span> Future Sight / Doom Desire, Meteor Beam, Relic Song,
+        Contrary self-drops. <span class="cond">No kill bonus:</span> a pivot move (U-turn / Volt Switch / Flip Turn /
+        Parting Shot) that kills, if a non-pivot move also kills.</p>
+
+        <p class="ai-group">Override</p>
+        <p class="rule"><span class="cond">Priority move vs grounded non-Flying under Psychic Terrain</span>
+        <span class="pts veto">&minus;20</span>, replaces the score (no other rule runs)</p>
+
+        <p class="ai-group">Penalties (separate pass, stack with the bonuses above)</p>
+        <p class="rule"><span class="cond">Walled by type immunity</span> <span class="pts minus">&minus;25</span></p>
+        <p class="rule"><span class="cond">Wonder Guard, move not super-effective</span> (no Mold Breaker)
+        <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Target absorbs the move's type: Volt Absorb / Lightning Rod / Motor Drive,
+        Water Absorb / Storm Drain / Dry Skin, Flash Fire / Well-Baked Body / Thermal Exchange, Sap Sipper, Levitate /
+        Earth Eater, Soundproof vs sound (no Mold Breaker)</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">OHKO move vs Sturdy or higher-level target</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Spicy Spray on target, move doesn't kill</span>
+        <span class="pts minus">&minus;2</span> phys / <span class="pts minus">&minus;1</span> spec (skip if attacker
+        burn-immune)</p>
+        <p class="rule"><span class="cond">Move Disabled</span> <span class="pts minus">&minus;40</span></p>
+        <p class="rule"><span class="cond">Move out of PP</span> <span class="pts minus">&minus;40</span></p>
+
+        <p class="ai-note">Damage isn't proportional. Only "hardest hit" and "kills" matter; everything else
+        separating two attacks is in Section D.</p>
+
+        <h2 class="ai-section">B &middot; Post-KO switch-in</h2>
+        <p>After a faint the AI picks its next mon on its own scale. Every living benched mon not already in or queued
+        starts at <span class="pts">100</span>. For each it weighs its best hit on the opponent vs the opponent's best
+        hit back (% of each mon's HP), who's faster (priority ignored), and whether either scores an OHKO (Focus Sash /
+        Sturdy / Disguise / Ice Face respected). "Faster" / "slower" below = the candidate vs the opponent; a speed-tie
+        counts as faster.</p>
+
+        <p class="ai-group">One applies, by speed and matchup</p>
+        <p class="rule"><span class="pts plus">+6</span> <span class="cond">faster/speed-tie, Pursuit OHKOs the opponent</span></p>
+        <p class="rule"><span class="pts plus">+5</span> <span class="cond">faster/speed-tie, can OHKO the opponent</span></p>
+        <p class="rule"><span class="pts plus">+4</span> <span class="cond">slower, can OHKO the opponent and opponent can't OHKO back</span></p>
+        <p class="rule"><span class="pts plus">+3</span> <span class="cond">faster/speed-tie, deals at least the % it takes</span></p>
+        <p class="rule"><span class="pts plus">+2</span> <span class="cond">slower, deals more % than it takes</span></p>
+        <p class="rule"><span class="pts plus">+1</span> <span class="cond">faster/speed-tie, none of the above</span></p>
+        <p class="rule"><span class="pts minus">&minus;1</span> <span class="cond">slower, opponent can OHKO it</span></p>
+
+        <p class="ai-group">Added on top</p>
+        <p class="rule"><span class="pts plus">+2</span> <span class="cond">candidate is Ditto (faster/speed-tie only)</span></p>
+        <p class="rule"><span class="pts plus">+2</span> <span class="cond">Wynaut / Wobbuffet, opponent has no burn / poison / toxic move and can't OHKO it</span></p>
+        <p class="rule"><span class="pts minus">&minus;1</span> <span class="cond">Wynaut / Wobbuffet, opponent has a burn / poison / toxic move or can OHKO it</span></p>
+
+        <p class="ai-note">Highest-scoring candidate is switched in. If multiple candidates tie, the one first in team
+        order is used. Hazards on the AI's side are not considered.</p>
+
+        <h2 class="ai-section">C &middot; Mid-turn switching</h2>
+        <p>Singles only, the AI never voluntarily switches in doubles. Checked in this order; the first that fires
+        switches that turn.</p>
+
+        <p class="ai-group">1. Immunity switch</p>
+        <p>Runs every turn, ignores HP and move quality. Picks its own replacement (the others use the Post-KO
+        switch-in logic in Section B).</p>
+        <p class="rule"><span class="cond">A benched mon is immune (by ability or 0&times; typing) to the player's
+        highest-damage move</span> 25% chance to switch to it</p>
+        <p class="rule"><span class="cond">A benched mon is immune to the player's last used move</span> 50% chance</p>
+        <p class="rule"><span class="cond">Immunities counted</span> Flash Fire / Well-Baked Body, Lightning Rod /
+        Volt Absorb / Motor Drive, Water Absorb / Storm Drain / Dry Skin, Sap Sipper, Levitate / Eelevate / Earth
+        Eater, Bulletproof (ball &amp; bomb moves), Soundproof (sound moves), Wind Rider (wind moves), and any 0&times;
+        type matchup</p>
+        <p class="rule"><span class="cond">Skipped if the AI's current mon can already OHKO the player</span> unless
+        the AI is slower and the player also OHKOs it</p>
+        <p class="rule"><span class="cond">Each candidate must survive coming in</span> not OHKO'd if faster, not
+        2HKO'd if slower</p>
+        <p class="rule"><span class="cond">Each candidate must deal &ge; 35% of the player's current HP</span> the
+        one dealing the most is chosen</p>
+
+        <p class="ai-group">2. Perish Song</p>
+        <p class="rule"><span class="cond">The AI mon faints to Perish Song at the end of this turn and any benched
+        mon is alive</span> switches, no roll</p>
+
+        <p class="ai-group">3. Bad matchup</p>
+        <p>Runs only if checks 1 and 2 didn't fire. Needs <b>all</b> of the following, then a 50% coin flip decides:</p>
+        <p class="rule"><span class="cond">Every usable move scores 95 or lower</span> (net &minus;5 or worse from the
+        100 base)</p>
+        <p class="rule"><span class="cond">AND the AI mon is above 50% HP</span></p>
+        <p class="rule"><span class="cond">AND a benched mon can come in safely</span> faster and not OHKO'd by the
+        player's best move, or slower and not 2HKO'd</p>
+
+        <h2 class="ai-section">D &middot; Move reference</h2>
+        <p>Everything a move gets on top of its Section A / status base, grouped by kind. Values stack unless a
+        rule says "replaces the score". <b>All of this is added to the same 100 base</b>, so a status move that
+        gets <span class="pts plus">+6</span> here sits at 106, a wasted move at <span class="pts minus">&minus;15</span>
+        sits at 85, and so on.</p>
+
+        <input type="text" class="ai-filter" placeholder="Filter this section (move name, effect, keyword)&hellip;" id="ai-d-filter" />
+
+        <p class="ai-group">Status infliction</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Sing, Sleep Powder, Hypnosis, Lovely Kiss, Spore, Grass Whistle, Yawn, Dark Void">Sleep move</span></span> <span class="pts plus">+6</span>; then 25% chance:
+        <span class="pts plus">+1</span> if the target isn't sleep-immune, another <span class="pts plus">+1</span> if
+        the AI has Dream Eater or Nightmare (and the target has no Sleep Talk / Snore), another
+        <span class="pts plus">+1</span> if the AI or its partner has a Hex-style "double damage vs status" move</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Will-O-Wisp">Burn move</span></span> <span class="pts plus">+6</span>; then
+        ~37% chance: <span class="pts plus">+1</span> if the target has a physical move, <span class="pts plus">+1</span>
+        if the AI/partner has a Hex-style move</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Sheer Cold (repurposed in Electrum as a Will-O-Wisp-style Frostbite move)">Frostbite move</span></span> <span class="pts plus">+6</span>; then ~37% chance:
+        <span class="pts plus">+1</span> if the target has a special move, <span class="pts plus">+1</span> if the
+        AI/partner has a Hex-style move</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Poison Powder, Poison Gas, Toxic">Poison / Toxic move</span></span> <span class="pts plus">+6</span>; then ~38%
+        chance, if the move won't KO: <span class="pts plus">+2</span> when the target isn't poison-immune, is above
+        20% HP, the AI has Hex / Venom Drench / Merciless-type synergy, and the target has no damaging move</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Status: Stun Spore, Thunder Wave, Glare. Always-paralyse-on-hit: Zap Cannon, Nuzzle, Buzzy Buzz, Stoked Sparksurfer">Paralysis move</span></span>
+        <span class="pts plus">+7</span>, or <span class="pts plus">+8</span> if the target would still be outsped after
+        paralysis, or the AI has a Hex/flinch follow-up, or the target is confused/attracted; then 50% chance
+        <span class="pts minus">&minus;1</span></p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Confuse Ray, Supersonic, Sweet Kiss, Flatter, Swagger">Confusion move</span></span> <span class="pts plus">+6</span>,
+        <span class="pts plus">+1</span> more if the target is paralysed</p>
+        <p class="rule"><span class="cond">Leech Seed</span> <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Nightmare</span> <span class="pts plus">+7</span> if the target is asleep,
+        else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Psycho Shift</span> <span class="pts plus">+7</span> if the AI is burned and
+        the target uses physical moves; <span class="pts minus">&minus;10</span> if the AI's ability wants its own
+        status (Guts, Quick Feet, Marvel Scale, Poison Heal, Flare Boost, Toxic Boost); else <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Any status / confusion move vs a grounded target under Misty Terrain</span>
+        <span class="pts veto">&minus;20</span>, replaces the score</p>
+
+        <p class="ai-group">Protection &amp; priority</p>
+        <p class="rule"><span class="cond">Protect / Detect</span> <span class="pts plus">+6</span>. Never
+        (<span class="pts veto">&minus;20</span>) if burn/poison chip would KO this turn, if used successfully last
+        turn (50% chance), or if used the last two turns. <span class="pts minus">&minus;2</span> if the AI is
+        afflicted (poison, burn, curse, attract, Perish, Leech Seed, Yawn), <span class="pts plus">+1</span> if the
+        target is, <span class="pts minus">&minus;1</span> on the AI's first turn out (singles)</p>
+        <p class="rule"><span class="cond">Endure</span> <span class="pts veto">&minus;20</span> if used last turn or
+        the worst hit won't KO. Otherwise <span class="pts plus">+6</span>, or <span class="pts plus">+14</span> if the
+        AI has an Endeavor / Flail follow-up, is faster, the target has no priority move, and isn't already low</p>
+        <p class="rule"><span class="cond">Fake Out</span> <span class="pts plus">+9</span> on the first turn (target
+        not Shield Dust / Inner Focus); <span class="pts minus">&minus;25</span> after turn 1</p>
+        <p class="rule"><span class="cond">First Impression</span> <span class="pts minus">&minus;25</span> after turn 1</p>
+        <p class="rule"><span class="cond">Sucker Punch used again right after Sucker Punch</span> 50% chance
+        <span class="pts veto">&minus;20</span></p>
+
+        <p class="ai-group">Setup moves</p>
+        <p class="rule"><span class="cond">General setup gate</span> if the player's worst hit OHKOs the AI and it has
+        no Sturdy / live Focus Sash <span class="pts veto">&minus;20</span>; if the target has Unaware (except Swords
+        Dance / Howl / Power-Up Punch) <span class="pts veto">&minus;20</span>; if the target is Taunted and the move
+        is a status move <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Dancing into a foe's Dancer</span> <span class="pts minus">&minus;8</span>
+        for Swords Dance / Dragon Dance / Quiver Dance / Victory Dance / Clangorous Soul,
+        <span class="pts minus">&minus;3</span> for other dance moves</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Howl, Meditate, Sharpen, Swords Dance, Dragon Dance, Shift Gear, Hone Claws, Growth, Stuff Cheeks, non-Ghost Curse, Amnesia, Acupressure, Power-Up Punch, Mystical Power, Torch Song. Also Bulk Up / Coil / No Retreat vs a target that isn't purely physical, and Calm Mind / Quiver Dance vs a target that isn't purely special.">Offensive setup</span></span>
+        <span class="pts plus">+6</span>, <span class="pts plus">+3</span> if the target is asleep or recharging,
+        <span class="pts minus">&minus;5</span> if the AI is slower and gets 2HKO'd</p>
+        <p class="rule"><span class="cond">Nasty Plot / Tail Glow / Work Up</span> as above, plus <span class="pts plus">+1</span>
+        (<span class="pts plus">+1</span> more if faster) when the player can't 3HKO the AI, and
+        <span class="pts minus">&minus;1</span> if Special Attack is already +2 or higher</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Barrier, Acid Armor, Iron Defense, Shelter, Cotton Guard, Cosmic Power, Defend Order, Stockpile. Also Bulk Up / Coil / No Retreat vs a purely physical target, and Calm Mind / Quiver Dance vs a purely special target.">Defensive setup</span></span>
+        <span class="pts plus">+6</span>, <span class="pts minus">&minus;5</span> if slower and 2HKO'd, then 95%
+        chance <span class="pts plus">+2</span> if the target is incapacitated and <span class="pts plus">+2</span>
+        if the boosted stat is still below +2</p>
+        <p class="rule"><span class="cond">Belly Drum</span> <span class="pts plus">+9</span> vs an incapacitated
+        target; else <span class="pts plus">+8</span> if the AI survives the worst hit after the HP cost (Sitrus
+        counted), <span class="pts plus">+4</span> otherwise</p>
+        <p class="rule"><span class="cond">Shell Smash</span> <span class="pts veto">&minus;20</span> if Attack is
+        already +1 or Special Attack +6. Else <span class="pts plus">+6</span>, <span class="pts plus">+3</span>
+        incapacitated, <span class="pts plus">+2</span> if the AI survives afterward (Defense drop counted when
+        faster, unless White Herb) else <span class="pts minus">&minus;2</span></p>
+        <p class="rule"><span class="cond">Agility / Rock Polish / Autotomize</span> <span class="pts plus">+7</span>
+        if slower, else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Clangorous Soul</span> <span class="pts veto">&minus;20</span> if both
+        attacking stats are already +2 or the HP cost would faint the AI; else <span class="pts plus">+6</span>,
+        <span class="pts plus">+3</span> incapacitated, <span class="pts minus">&minus;5</span> slow and 2HKO'd</p>
+        <p class="rule"><span class="cond">Ghost-type Curse</span> <span class="pts veto">&minus;20</span> below 50%
+        HP, else <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Focus Energy / Laser Focus</span> <span class="pts veto">&minus;20</span> vs
+        Shell Armor / Battle Armor / Leaf Guard / Magma Armor; else <span class="pts plus">+6</span>, or
+        <span class="pts plus">+7</span> with Super Luck / Sniper / Scope Lens / a high-crit move</p>
+
+        <p class="ai-group">Stat-drop status moves (Growl, Screech, etc.)</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Growl, Play Nice, Baby-Doll Eyes, Charm, Feather Dance, Noble Roar, Tearful Look, Tickle">Attack drop</span></span> <span class="pts plus">+6</span> if the target's Attack
+        is at least its Special Attack; <span class="pts veto">&minus;20</span> if slower &amp; 2HKO'd, or otherwise</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Eerie Impulse, Captivate. (Noble Roar and Tearful Look also lower Sp. Atk but are scored as an Attack drop.)">Special Attack drop</span></span> <span class="pts plus">+6</span> if the target's
+        Special Attack is at least its Attack; <span class="pts veto">&minus;20</span> if 2HKO'd or otherwise</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Tail Whip, Leer, Screech, Tickle">Defense drop</span></span> <span class="pts plus">+6</span> if the AI has a
+        physical move and can't already 2HKO; <span class="pts veto">&minus;20</span> if 2HKO'd, no physical move, or
+        it can already 2HKO</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Fake Tears, Metal Sound">Special Defense drop</span></span> same as Defense drop, for special moves.
+        <span class="cond">Acid Spray</span> (the damaging one) always <span class="pts plus">+6</span> on top</p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Scary Face, String Shot, Cotton Spore, Venom Drench">Speed drop</span></span>
+        <span class="pts plus">+6</span> if the AI is slower; <span class="pts veto">&minus;20</span> if the worst hit
+        KOs, the AI is faster, or (Venom Drench) the target isn't poisoned</p>
+
+        <p class="ai-group">Damaging moves with a guaranteed secondary</p>
+        <p>These only score here when the move is <i>not</i> the AI's highest-damage option; when it is, Section A owns
+        the score and nothing below is added.</p>
+        <p class="rule"><span class="cond">100% <span class="mgroup" tabindex="0" data-tip="Bulldoze, Icy Wind, Low Sweep, Electroweb, Rock Tomb, Mud Shot, Glaciate, Bleakwind Storm">speed-drop move</span></span>
+        <span class="pts plus">+6</span> if the AI is slower and the target has no Contrary / Clear Body / White Smoke,
+        else <span class="pts plus">+5</span>; <span class="pts plus">+1</span> more for a doubles spread hit</p>
+        <p class="rule"><span class="cond">100% <span class="mgroup" tabindex="0" data-tip="Trop Kick, Breaking Swipe, Lunge (Attack); Skitter Smack, Mystical Fire, Snarl, Struggle Bug, Spirit Break (Sp. Atk)">Attack or Sp. Atk-drop move</span></span>
+        <span class="pts plus">+6</span> if the target has a move of the matching kind and no Contrary / Clear Body /
+        White Smoke, else <span class="pts plus">+5</span>; <span class="pts plus">+1</span> more for a doubles spread hit</p>
+        <p class="rule"><span class="cond">100% <span class="mgroup" tabindex="0" data-tip="Flame Charge, Trailblaze, Esper Wing">speed-raise move</span>, AI slower, Speed not maxed, move won't KO, not Sheer Force</span>
+        <span class="pts plus">+7</span>; no bonus if the AI is already faster or at max Speed</p>
+
+        <p class="ai-group">Entry hazards</p>
+        <p class="rule"><span class="cond">Stealth Rock</span> first turn out <span class="pts plus">+9</span> (75%) /
+        <span class="pts plus">+8</span>; later <span class="pts plus">+7</span> (50%) / <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Spikes / Toxic Spikes</span> same as Stealth Rock,
+        <span class="pts minus">&minus;1</span> if a layer already exists</p>
+        <p class="rule"><span class="cond">Sticky Web</span> first turn out <span class="pts plus">+12</span> (75%) /
+        <span class="pts plus">+9</span>; later <span class="pts plus">+9</span> (75%) / <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Any hazard already maxed</span> (Rock up, Spikes at 3, Toxic Spikes at 2)
+        or only one opposing mon left <span class="pts minus">&minus;15</span>; Sticky Web already up
+        <span class="pts minus">&minus;20</span></p>
+
+        <p class="ai-group">Weather &amp; terrain</p>
+        <p class="rule"><span class="cond">Rain / Sun / Sand / Snow</span> <span class="pts plus">+8</span>,
+        <span class="pts plus">+2</span> with the matching rock (Damp / Heat / Smooth / Icy),
+        <span class="pts plus">+2</span> if slower with the matching speed ability (Swift Swim, Chlorophyll,
+        Sand Rush, Slush Rush) outside Trick Room; Sand adds <span class="pts plus">+2</span> more for Sand Force</p>
+        <p class="rule"><span class="cond">That weather already active</span> <span class="pts minus">&minus;8</span>.
+        Rain Dance <span class="pts minus">&minus;8</span> more if it would cure the target's status (Hydration).
+        Hail vs a target with Ice Body <span class="pts minus">&minus;8</span>; Hail with the AI's own Ice Body
+        <span class="pts plus">+8</span></p>
+        <p class="rule"><span class="cond">Terrain move (Electric / Grassy / Psychic / Misty)</span>
+        <span class="pts plus">+8</span>, <span class="pts plus">+9</span> with Terrain Extender</p>
+
+        <p class="ai-group">Healing &amp; recovery</p>
+        <p class="rule"><span class="cond">Recover / Roost / Slack Off / Strength Sap / Synthesis family</span>
+        <span class="pts veto">&minus;20</span> at full HP, <span class="pts minus">&minus;6</span> at 85%+ HP; else
+        <span class="pts plus">+7</span> if the AI "should heal" (not under bad poison, the worst hit is less than
+        the heal, and the AI is low or the heal lets it survive a hit it otherwise wouldn't),
+        <span class="pts plus">+5</span> otherwise. Sun raises the Synthesis family to a 2/3 heal</p>
+        <p class="rule"><span class="cond">Rest</span> <span class="pts plus">+7</span> if it should heal
+        (<span class="pts plus">+8</span> with a sleep-cure item/ability), <span class="pts plus">+5</span> otherwise</p>
+        <p class="rule"><span class="cond">Heal Block active</span> <span class="pts veto">&minus;20</span> (Strength
+        Sap: <span class="pts minus">&minus;6</span> if it can still drop the target's Attack)</p>
+        <p class="rule"><span class="cond">Pain Split</span> <span class="pts plus">+6</span> only if the AI's HP% is
+        below the target's and the target is above 40% HP; else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Healing Wish / Lunar Dance</span> score set to <span class="pts veto">&minus;20</span>,
+        another <span class="pts minus">&minus;15</span> if it's the last mon</p>
+        <p class="rule"><span class="cond">Any recovery move at full HP</span> <span class="pts minus">&minus;8</span></p>
+
+        <p class="ai-group">Field &amp; utility</p>
+        <p class="rule"><span class="cond">Light Screen / Reflect</span> <span class="pts plus">+6</span>; if the target
+        has moves of the matching kind, <span class="pts plus">+1</span> with Light Clay and <span class="pts plus">+1</span>
+        at 50%</p>
+        <p class="rule"><span class="cond">Aurora Veil</span> <span class="pts minus">&minus;15</span> with no hail/snow;
+        else <span class="pts plus">+6</span> (<span class="pts plus">+1</span> Light Clay, <span class="pts plus">+1</span>
+        50% if the target has a damaging move)</p>
+        <p class="rule"><span class="cond">Brick Break / screen removal, with screens up</span> <span class="pts plus">+6</span>,
+        or <span class="pts plus">+1</span> if it's already the highest-damage move</p>
+        <p class="rule"><span class="cond">Trapping move (Fire Spin, etc.), target not yet trapped, not the AI's best
+        or a KO</span> <span class="pts plus">+6</span> / <span class="pts plus">+8</span> (20%)</p>
+        <p class="rule"><span class="cond">Substitute</span> <span class="pts veto">&minus;20</span> at 50% HP or below,
+        or vs Infiltrator. Else <span class="pts plus">+6</span>, <span class="pts plus">+2</span> if the target is
+        asleep, <span class="pts plus">+2</span> if the target is Leech-Seeded and the AI is faster, 50%
+        <span class="pts minus">&minus;1</span>, <span class="pts minus">&minus;8</span> if the target has a sound move</p>
+        <p class="rule"><span class="cond">Taunt</span> <span class="pts plus">+9</span> vs a target holding an unused
+        Trick Room, or vs a target with Defog while the AI has Aurora Veil up and is faster; else <span class="pts plus">+5</span></p>
+        <p class="rule"><span class="cond"><span class="mgroup" tabindex="0" data-tip="Mean Look, Foresight, Attract, Ingrain, Aqua Ring">Flat utility status moves</span></span>
+        <span class="pts plus">+6</span>, no extras (see the wasted-move list for when each of these fails)</p>
+        <p class="rule"><span class="cond">Disable</span> <span class="pts plus">+6</span>, <span class="pts plus">+1</span>
+        if the AI is faster and the target's last move is its only OHKO threat</p>
+        <p class="rule"><span class="cond">Encore</span> <span class="pts veto">&minus;20</span> on the first turn out
+        or if already encored; else <span class="pts plus">+7</span> if faster and the target's last move was a status
+        move, <span class="pts plus">+6</span> if just faster, <span class="pts plus">+5</span> / <span class="pts plus">+6</span>
+        if slower</p>
+        <p class="rule"><span class="cond">Destiny Bond</span> <span class="pts plus">+7</span> (~81%) /
+        <span class="pts plus">+6</span> if the AI is faster and about to faint; <span class="pts plus">+5</span> /
+        <span class="pts plus">+6</span> if slower</p>
+        <p class="rule"><span class="cond">Counter / Mirror Coat / Metal Burst</span> <span class="pts veto">&minus;20</span>
+        if the AI is OHKO'd with no Sturdy/Sash, or the target has no move of the matching kind. Else
+        <span class="pts plus">+6</span>, <span class="pts plus">+2</span> when the target only uses that kind of move,
+        <span class="pts minus">&minus;1</span> (25%) if the AI is faster, <span class="pts minus">&minus;1</span>
+        (25%) if the target has a status move</p>
+        <p class="rule"><span class="cond">Roar / Whirlwind / Dragon Tail</span> <span class="pts plus">+6</span> if the
+        target has been in more than 3 turns, hazards are up, or the target has a +3 boost; else
+        <span class="pts veto">&minus;20</span>. Also <span class="pts minus">&minus;15</span> vs the last opposing mon
+        or Suction Cups</p>
+        <p class="rule"><span class="cond">Trick / Switcheroo</span> <span class="pts plus">+7</span> giving away a
+        Toxic / Flame Orb / Black Sludge / Iron Ball / Lagging Tail / Sticky Barb (Orbs: 50% <span class="pts plus">+6</span>),
+        <span class="pts plus">+5</span> otherwise</p>
+        <p class="rule"><span class="cond">Power Trick</span> Shuckle: <span class="pts plus">+8</span> if the target has
+        no physical move (or Psyshock / Psystrike / Secret Sword), <span class="pts minus">&minus;15</span> if it does.
+        Any other user <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Fling a stat berry (Salac)</span> <span class="pts plus">+9</span>, or
+        <span class="pts plus">+12</span> in doubles if the partner holds Weakness Policy and the throw is
+        super-effective on them. Any other Fling stays at its default <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Trick Room</span> <span class="pts plus">+10</span> if slower,
+        <span class="pts plus">+5</span> if faster (and a further <span class="pts minus">&minus;15</span> when faster,
+        so net <span class="pts minus">&minus;10</span>). <span class="pts veto">&minus;20</span> if Trick Room is
+        already up</p>
+        <p class="rule"><span class="cond">Tailwind</span> <span class="pts plus">+9</span> if slower,
+        <span class="pts plus">+5</span> if faster; <span class="pts minus">&minus;15</span> if Tailwind is already
+        up or Trick Room is active</p>
+        <p class="rule"><span class="cond">Gravity</span> <span class="pts plus">+9</span> if the target is Ground-immune
+        (Flying / Levitate / Magnet Rise) and the AI carries a Ground move; <span class="pts veto">&minus;20</span>
+        otherwise, if Gravity is already up, or if the AI itself is Flying / Levitate</p>
+        <p class="rule"><span class="cond">Metronome</span> <span class="pts plus">+6</span> / <span class="pts plus">+8</span> (20%)</p>
+        <p class="rule"><span class="cond">Pursuit</span> <span class="pts plus">+12</span> if it KOs,
+        <span class="pts plus">+10</span> if the target is below 20% HP, <span class="pts plus">+8</span> (50%) below
+        40% HP, and <span class="pts plus">+3</span> more if the AI is faster</p>
+        <p class="rule"><span class="cond">Fell Stinger that KOs, with Attack below +6</span> <span class="pts plus">+9</span>
+        if fast, <span class="pts plus">+6</span> if slow</p>
+        <p class="rule"><span class="cond">Rollout / Ice Ball</span> <span class="pts plus">+7</span></p>
+        <p class="rule"><span class="cond">Magnet Rise</span> <span class="pts plus">+6</span> if the target has a
+        Ground move, else <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">U-turn / Volt Switch / Flip Turn</span>
+        <span class="pts minus">&minus;10</span> if the AI can KO, <span class="pts minus">&minus;8</span> if the
+        target is below 30% HP, <span class="pts minus">&minus;8</span> if it's the last mon,
+        <span class="pts minus">&minus;10</span> if the AI has +Attack / +Special Attack boosts;
+        <span class="pts plus">+8</span> if the AI's best damage is under 30% of the target's HP,
+        <span class="pts plus">+8</span> if the AI is faster, about to be KO'd, has a switch, and the target has no
+        priority move</p>
+        <p class="rule"><span class="cond">Parting Shot</span> <span class="pts plus">+8</span> if the AI's best damage is
+        under 30% of the target's max HP, or if the AI is faster and about to be KO'd. Then <span class="pts minus">&minus;15</span>
+        if the AI can KO instead, <span class="pts minus">&minus;8</span> if the target is under 30% HP,
+        <span class="pts minus">&minus;8</span> with no one to switch to, <span class="pts minus">&minus;10</span> if the
+        AI is holding +Attack / +Sp. Atk boosts. Fails outright (<span class="pts minus">&minus;15</span>, nothing else)
+        vs Dark or Soundproof</p>
+        <p class="rule"><span class="cond">Regenerator + U-turn / Parting Shot / Baton Pass</span> <span class="pts plus">+1</span></p>
+        <p class="rule"><span class="cond">Baton Pass</span> <span class="pts plus">+14</span> if the AI has a Substitute or
+        any raised stat to pass; nothing if it has a live switch target but nothing worth passing;
+        <span class="pts veto">&minus;20</span> as the last mon. Needs the Baton Pass AI flag, which standard
+        Electrum trainers do not run</p>
+        <p class="rule"><span class="cond">Future Sight / Doom Desire</span> <span class="pts plus">+8</span> if the AI
+        is faster and about to be KO'd, else <span class="pts plus">+6</span>; <span class="pts minus">&minus;12</span>
+        if one is already pending</p>
+        <p class="rule"><span class="cond">Explosion / Self-Destruct</span> never if the target is immune, has Damp, or
+        the AI is the last mon vs 2+ opponents. Else <span class="pts plus">+10</span> below 10% HP,
+        <span class="pts plus">+8</span> (70%) below 33%, <span class="pts plus">+7</span> (50%) below 66%,
+        <span class="pts plus">+7</span> (5%) above; <span class="pts minus">&minus;1</span> if both sides are down
+        to one mon</p>
+        <p class="rule"><span class="cond">Memento</span> never as the last mon. <span class="pts plus">+16</span>
+        below 10% HP, <span class="pts plus">+14</span> (70%) / <span class="pts plus">+6</span> below 33%,
+        <span class="pts plus">+13</span> (50%) / <span class="pts plus">+6</span> below 66%,
+        <span class="pts plus">+13</span> (5%) / <span class="pts plus">+6</span> above</p>
+        <p class="rule"><span class="cond">Final Gambit</span> <span class="pts plus">+8</span> if faster with more HP
+        than the target, <span class="pts plus">+7</span> if faster and about to be KO'd, else <span class="pts plus">+6</span></p>
+        <p class="rule"><span class="cond">Relic Song</span> <span class="pts plus">+10</span> in Aria (base) form,
+        <span class="pts veto">&minus;20</span> in Pirouette form</p>
+        <p class="rule"><span class="cond">Sleep Talk while asleep</span> <span class="pts plus">+10</span>, else
+        <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Charge moves (Meteor Beam, Geomancy, Electro Shot)</span>
+        <span class="pts plus">+8</span>&ndash;<span class="pts plus">+9</span> with Power Herb (Electro Shot also in
+        rain), otherwise <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Skill Swap</span> <span class="pts plus">+6</span> if the target's ability
+        is worth taking, else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Imprison</span> <span class="pts plus">+9</span> if the AI and target
+        share a move, else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Contrary + a self-lowering attack</span> (Superpower, Overheat, Close
+        Combat, V-create, Hammer Arm) scored like a top attack: <span class="pts plus">+6</span> /
+        <span class="pts plus">+8</span> (20%)</p>
+
+        <p class="ai-group">Doubles-only helpers</p>
+        <p class="rule"><span class="cond">Helping Hand / Follow Me / Rage Powder</span> <span class="pts plus">+6</span>
+        with a live partner, <span class="pts minus">&minus;15</span> to <span class="pts veto">&minus;20</span> in singles</p>
+        <p class="rule"><span class="cond">Coaching</span> <span class="pts plus">+6</span> plus up to
+        <span class="pts plus">+7</span> each for a partner below +2 Attack and +2 Defense, plus 80%
+        <span class="pts plus">+1</span>; <span class="pts veto">&minus;20</span> in singles or vs a Contrary partner</p>
+        <p class="rule"><span class="cond">Role Play</span> <span class="pts plus">+9</span> if the partner has Huge /
+        Pure Power / Protean / Tough Claws and the AI doesn't, else <span class="pts veto">&minus;20</span></p>
+        <p class="rule"><span class="cond">Shadow Sneak / Aqua Jet / Ice Shard</span> <span class="pts plus">+12</span>
+        if the partner holds Weakness Policy and the move is super-effective on the partner</p>
+
+        <p class="ai-group">Wasted-move penalties (BasicFlag)</p>
+        <p>"This move does nothing useful right now." Each applies on its own; a few stack.</p>
+        <p class="rule"><span class="cond">Out of PP</span> <span class="pts minus">&minus;40</span> &nbsp;
+        <span class="cond">Disabled</span> <span class="pts minus">&minus;40</span> &nbsp;
+        <span class="cond">Status move while Taunted</span> <span class="pts minus">&minus;50</span></p>
+        <p class="rule"><span class="cond">Move walled by a type immunity</span> <span class="pts minus">&minus;25</span> &nbsp;
+        <span class="cond">Thunder Wave vs a Ground-type</span> <span class="pts minus">&minus;25</span></p>
+        <p class="rule"><span class="cond">Re-applying a persistent effect that's already up</span> (Focus Energy,
+        Ingrain, Aqua Ring, Camouflage, Power Trick, Lucky Chant, Water Sport, Mud Sport)
+        <span class="pts minus">&minus;25</span></p>
+        <p class="rule"><span class="cond">Status move vs Magic Bounce</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">status move vs Good as Gold</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Prankster status vs a Dark-type</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Move absorbed by the target's ability</span> (Volt/Water/Flash-Fire
+        family, Sap Sipper, Levitate / Earth Eater, Soundproof, etc.) <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Wonder Guard vs a non-super-effective move</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Powder move or Leech Seed vs a Grass-type</span> <span class="pts minus">&minus;20</span> &nbsp;
+        <span class="cond">Leech Seed vs an already-seeded / Grass / Magic Guard target</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Inflicting a status the target already has or is immune to</span>
+        <span class="pts minus">&minus;15</span> each &nbsp; <span class="cond">Snore / Sleep Talk while awake</span>
+        <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Stat move whose main stat is already maxed</span> <span class="pts minus">&minus;15</span>,
+        secondary stat maxed <span class="pts minus">&minus;8</span> &nbsp; <span class="cond">Haze / Psych Up /
+        Heart Swap with no stat changes on the field</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Tickle vs minimised Attack</span> <span class="pts minus">&minus;15</span> /
+        minimised Defense <span class="pts minus">&minus;8</span> &nbsp; <span class="cond">Captivate vs same gender,
+        genderless, or 0 Special Attack</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Acupressure with any stat at +6</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Trick Room speed-drop move</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Gravity already up</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Screen already up</span> <span class="pts minus">&minus;15</span> each &nbsp;
+        <span class="cond">Tailwind up or Trick Room active (for Tailwind)</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">OHKO move vs Sturdy or a higher-level target</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Any recovery move at full HP</span> <span class="pts minus">&minus;8</span> &nbsp;
+        <span class="cond">Refresh with no curable status</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Substitute below 26% HP or already up</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Magnet Rise while already floating / Flying / Levitate</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Disable vs an already-disabled target</span> <span class="pts minus">&minus;8</span></p>
+        <p class="rule"><span class="cond">Fake Out / First Impression after turn 1</span> <span class="pts minus">&minus;25</span> &nbsp;
+        <span class="cond">Stockpile at 3, or Spit Up / Swallow at 0 stockpile</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Defog with no hazards or screens to clear</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Natural Gift with no berry</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Fling with no item / Multitype / 0 fling power</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Poltergeist vs an itemless target</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Recycle with nothing to recover or already holding an item</span> <span class="pts minus">&minus;20</span> &nbsp;
+        <span class="cond">Embargo already applied</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Metal Burst while faster or vs Stall</span> <span class="pts minus">&minus;15</span>
+        (AI with Stall: <span class="pts plus">+10</span>) &nbsp; <span class="cond">Imprison with no shared move</span>
+        <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Copycat on turn 1 while faster</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Power / Guard Swap when the AI is already ahead in both stats</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Last Resort before the other moves are used</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Worry Seed vs Truant / Insomnia / Vital Spirit / a sleeping target with no
+        sleep move</span> <span class="pts minus">&minus;15</span> &nbsp; <span class="cond">Psycho Shift with no
+        status to pass, or blocked</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Baton Pass / Shed Tail / Healing Wish family as the last mon</span>
+        <span class="pts minus">&minus;15</span> &nbsp; <span class="cond">Helping Hand in singles</span>
+        <span class="pts minus">&minus;15</span> &nbsp; <span class="cond">Rain Dance that would cure a Hydration
+        target</span> <span class="pts minus">&minus;8</span></p>
+        <p class="rule"><span class="cond">Re-applying an already-active Lock On / Mean Look / Foresight / Perish Song /
+        Torment / Miracle Eye / Heal Block / Gastro Acid</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Terrain move when that terrain is already up</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Destiny Bond used again while it's still active</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Dream Eater vs a non-sleeping target</span> <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Taunt vs an already-Taunted target</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Bulk Up / Coil / Calm Mind / Dragon Dance with the first boosted stat already
+        at +6</span> <span class="pts minus">&minus;15</span>, second stat at +6 <span class="pts minus">&minus;8</span> &nbsp;
+        <span class="cond">Speed-raising status move (Agility, Rock Polish, Autotomize) in Trick Room</span>
+        <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Stat-drop move the target's ability blocks</span> (Hyper Cutter / Clear Body /
+        White Smoke vs an Attack drop, Keen Eye vs an accuracy drop) <span class="pts minus">&minus;15</span> &nbsp;
+        <span class="cond">Accuracy / evasion raise with No Guard</span> <span class="pts minus">&minus;15</span></p>
+        <p class="rule"><span class="cond">Non-Ghost Curse while already cursed, vs Magic Guard, or with Attack /
+        Defense already at +6</span> <span class="pts minus">&minus;15</span> &nbsp; <span class="cond">Doubles: spread
+        status move vs any opposing Magic Bounce</span> <span class="pts minus">&minus;15</span></p>
+
+        <p class="ai-note">Every individual and multi-move case in <code>BasicFlag</code>, <code>EvaluateAttackFlag</code>,
+        <code>ExpertFlag</code>, and <code>BatonPassFlag</code> is on this page. The one remaining layer is the
+        doubles-only Tag-Strategy pass (<code>TagStrategyFlag</code>), covered in Section E.</p>
     </div>
 
     <div class="credits">Electrum Damage Calculator &mdash; for the Pok&eacute;mon Electrum romhack
