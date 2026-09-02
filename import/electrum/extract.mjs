@@ -963,7 +963,12 @@ function extractSprites() {
   if (!fs.existsSync(dir)) { console.log('sprites: data/graphics/sprites not found - skipped'); return; }
   fs.mkdirSync(ICON_OUT, {recursive: true});
   fs.mkdirSync(LARGE_OUT, {recursive: true});
-  let copied = 0, keyed = 0, fronts = 0, frontsKeyed = 0;
+  // Clean slate for the female variants — the folder has picked up 0-byte "-f.png"
+  // stubs over time, and we only want the ones this run actually emits.
+  for (const f of fs.readdirSync(LARGE_OUT)) {
+    if (f.endsWith('-f.png')) fs.rmSync(path.join(LARGE_OUT, f));
+  }
+  let copied = 0, keyed = 0, fronts = 0, frontsKeyed = 0, frontsFemale = 0;
   const unmapped = [];
   for (const folder of fs.readdirSync(dir)) {
     const src = path.join(dir, folder, 'icon.png');
@@ -981,10 +986,23 @@ function extractSprites() {
       fs.copyFileSync(front, fdest);
       if (pngKeyIndex0Transparent(fdest)) frontsKeyed++;
       fronts++;
+
+      // Gender-dimorphic species: hg-engine ships female/front.png in every folder,
+      // but it's a byte copy of the male one for the ~1100 non-dimorphic mons (and a
+      // 0-byte stub for a handful, e.g. Meowstic). Only emit <id>-f.png when it's a
+      // real, distinct file; box-controls falls back to <id>.png otherwise.
+      const frontF = path.join(dir, folder, 'female', 'front.png');
+      if (fs.existsSync(frontF)) {
+        const fBuf = fs.readFileSync(frontF);
+        if (fBuf.length > 100 && !fBuf.equals(fs.readFileSync(front))) {
+          fs.writeFileSync(path.join(LARGE_OUT, `${toID(key)}-f.png`), fBuf);
+          frontsFemale++;
+        }
+      }
     }
   }
   console.log(`sprites: ${copied} party icons -> src/img/dex/icon/species/  (${keyed} keyed transparent)`);
-  console.log(`sprites: ${fronts} front sprites -> src/img/dex/large/species/  (${frontsKeyed} keyed transparent, ${unmapped.length} folders unmapped: numbered formes / non-species)`);
+  console.log(`sprites: ${fronts} front sprites -> src/img/dex/large/species/  (${frontsKeyed} keyed transparent, ${frontsFemale} female variants, ${unmapped.length} folders unmapped: numbered formes / non-species)`);
 }
 
 const ITEM_ICON_OUT = path.resolve(HERE, '../../src/img/dex/icon/items');
@@ -1059,6 +1077,17 @@ function extractSaveMaps() {
     if (g in GROWTH) ID_GROWTH[id] = GROWTH[g];
   }
 
+  // calc species name -> base experience yield, from data/BaseExperienceTable.c
+  // ([SPECIES_X] = N). Used by the "Experience" panel under the enemy team.
+  const BASEEXP = {};
+  {
+    const t = readMaybe('data/BaseExperienceTable.c') || '';
+    for (const m of t.matchAll(/\[\s*(SPECIES_[A-Z0-9_]+)\s*\]\s*=\s*(\d+)/g)) {
+      const nm = SPECIES_CONST_TO_CALCKEY[m[1]];
+      if (nm && !(nm in BASEEXP)) BASEEXP[nm] = +m[2];
+    }
+  }
+
   writeJsGlobals('electrum_save_maps.js', {
     ELECTRUM_ID_SPECIES: ID_SPECIES,
     ELECTRUM_ID_SPECIES_FORMS: ID_SPECIES_FORMS,
@@ -1066,6 +1095,7 @@ function extractSaveMaps() {
     ELECTRUM_ID_ITEM: ID_ITEM,
     ELECTRUM_ID_ABILITY: ID_ABILITY,
     ELECTRUM_ID_GROWTH: ID_GROWTH,
+    ELECTRUM_BASEEXP: BASEEXP,
   });
   console.log(`save maps: ${Object.keys(ID_SPECIES).length} species / ${Object.keys(ID_MOVE).length} moves / ${Object.keys(ID_ITEM).length} items / ${Object.keys(ID_ABILITY).length} abilities`);
 }

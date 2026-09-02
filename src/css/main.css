@@ -589,57 +589,53 @@ table.field {
 .speed-tie {
     border-color: blueviolet;
 }
-.damage-ol {
-    background: linear-gradient(90deg, lime 50%, var(--fieldset-color) 50%);
+/* Damage Colors: vertical half-split fill. Left half = the player's best hit on
+   the enemy; right half = the enemy's best hit on the player. Each half's colour
+   is set through a CSS var by a .dmg-l-* / .dmg-r-* class in applyIconColors();
+   an unset half falls back to the fieldset colour so it blends in (= "no fill").
+     Left  : hardcounter (cyan) | walls (blue) | alwaysko (green) | mayko (yellow)
+     Right : alwaysdied (red)   | maydie (orange)                                 */
+.pokemon-icon.dmg {
+    background: linear-gradient(90deg,
+        var(--dmg-left, var(--fieldset-color)) 50%,
+        var(--dmg-right, var(--fieldset-color)) 50%);
 }
-.damage-ol-pr {
-    background: linear-gradient(90deg, lime 50%, orange 50%);
-}
-.damage-ol-or {
-    background: linear-gradient(90deg, lime 50%, red 50%);
-}
-.damage-pl {
-    background: linear-gradient(90deg, yellow 50%, var(--fieldset-color) 50%);
-}
-.damage-pl-pr {
-    background: linear-gradient(90deg, yellow 50%, orange 50%);
-}
-.damage-pl-or {
-    background: linear-gradient(90deg, yellow 50%, red 50%);
-}
-.damage-or {
-    background: linear-gradient(90deg, var(--fieldset-color) 50%, red 50%);
-}
-.damage-pr {
-    background: linear-gradient(90deg, var(--fieldset-color) 50%, orange 50%);
-}
+.dmg-l-hardcounter { --dmg-left: #26c6da; } /* takes <25% from enemy's best hit AND a roll can KO */
+.dmg-l-walls       { --dmg-left: #123fa8; } /* takes <25% from enemy's best hit, no KO roll        */
+.dmg-l-alwaysko    { --dmg-left: #00ff00; } /* every roll of the player's best move KOs the enemy  */
+.dmg-l-mayko       { --dmg-left: #ffd93b; } /* some roll of the player's best move KOs the enemy   */
+.dmg-r-alwaysdied  { --dmg-right: #c1121f; } /* every roll of the enemy's best move KOs the player */
+.dmg-r-maydie      { --dmg-right: #ff9838; } /* some roll of the enemy's best move KOs the player  */
 
-/* switch ai */
+/* switch ai / Experience panel */
 .switch-ai {
+    .switch-ai-container {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
     .switching-from {
-        display: block;
-        width: 100%;
-        height: 50px;
+        display: inline-flex;
+        align-items: center;
+        height: 44px;
         .pokemon-icon {
-            margin: 0.4em;
+            margin: 0.3em;
         }
         .baiting {
-            display: inline-block;
-            width: 60%;
-            margin-left: 4px;
             display: none; /* Temp, until switch AI is in */
         }
         .xp {
             display: inline-block;
-            width: 20%;
-            text-align: right;
-            text-align: left; /* Temp, until switch AI is in */
+            margin-right: 0.5em;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
         }
     }
     .switching-from.dead {
         .pokemon-icon {
             border-color: red;
         }
+        .xp { opacity: 0.4; }
     }
 }
 

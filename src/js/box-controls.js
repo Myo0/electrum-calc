@@ -73,9 +73,13 @@ function reloadEncounters() {
             var index = 1;
             while ($(`.encounter-list #dead-encounter-${index}`).length) index++;
 
+            // Female mons use the -f front sprite when the extractor emitted one (only
+            // for gender-dimorphic species); onerror falls back to the shared sprite.
+            var largeSpriteId = species.id + (set.gender === "Female" ? "-f" : "");
+
             $(".encounter-list").append(
                 `<span class="encounter${set.data.dead ? " dead" : ""}" data-set-name="${i} (${j})">
-                    <img src="/img/dex/large/species/${species.id}.png" class="icon" data-target="species/${species.id}">
+                    <img src="/img/dex/large/species/${largeSpriteId}.png" class="icon" data-target="species/${species.id}" onerror="this.onerror=null;this.src='/img/dex/large/species/${species.id}.png'">
                     <span class="info">
                         <span class="name-level">
                             <span class="name"><span class="species" data-target="species/${species.id}">${species.name}</span>${nickname ? `<span class="nickname"> (${nickname})</span>` : ``}</span>

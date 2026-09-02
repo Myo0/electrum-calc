@@ -205,8 +205,9 @@ export const Stats = new (class {
       }
       return {
         type: HP_TYPES[tr(hpTypeX * 15 / 63)] as TypeName,
-        // After Gen 6, Hidden Power is always 60 base power
-        power: (gen.num && gen.num < 6) ? tr(hpPowerX * 40 / 63) + 30 : 60,
+        // Electrum: pre-gen-6 variable Hidden Power base power (30-70), from IV bit 1s,
+        // regardless of generation (matches the ROM's CalcBaseDamage).
+        power: tr(hpPowerX * 40 / 63) + 30,
       };
     }
   }

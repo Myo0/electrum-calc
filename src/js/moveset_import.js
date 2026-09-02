@@ -767,4 +767,6 @@ $(document).ready(function () {
 	} else {
 		loadDefaultLists();
 	}
+	// Box is populated now — pull any saved team members out of Box 1 into #team.
+	if (typeof restoreTeamMembers === "function") restoreTeamMembers();
 });

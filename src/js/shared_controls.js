@@ -1637,6 +1637,30 @@ function iconDrop(e) {
 	dragging = undefined;
 	if (container.is("#trash")) $("#clearTrash").prop("disabled", false);
 	else if (!$("#trash .pokemon-icon").length) $("#clearTrash").prop("disabled", true);
+	if (container.is("#team")) $("#clearTeam").prop("disabled", false);
+	else if (!$("#team .pokemon-icon").length) $("#clearTeam").prop("disabled", true);
+	saveTeamMembers();
+}
+
+// Persist which mons are in the Team pane (by data-set, in order) so a reload
+// keeps the team instead of dumping every icon back into Box 1.
+function saveTeamMembers() {
+	try {
+		var ids = $("#team .pokemon-icon").map(function () { return $(this).attr("data-set"); }).get();
+		localStorage.teamMembers = JSON.stringify(ids);
+	} catch (e) {}
+}
+function restoreTeamMembers() {
+	var ids;
+	try { ids = JSON.parse(localStorage.teamMembers || "[]"); } catch (e) { return; }
+	if (!ids || !ids.length) return;
+	ids.forEach(function (id) {
+		var $icon = $("#box1 .pokemon-icon, #box2 .pokemon-icon").filter(function () {
+			return $(this).attr("data-set") === id;
+		});
+		if ($icon.length) $("#team").append($icon);
+	});
+	if ($("#team .pokemon-icon").length) $("#clearTeam").prop("disabled", false);
 }
 function setDrop(e) {
 	e.preventDefault();
@@ -1795,11 +1819,43 @@ const TYPE_MATCHUPS = {
     "Normal-Ghost": 0.0,
     "Fighting-Ghost": 0.0
 };
-// Experience Dropped panel removed for Electrum; kept as a no-op for existing callers.
-function calcExpDropped() {}
+// Electrum experience formula (EXPERIENCE_FORMULA_GEN = 6): vanilla HGSS flat rate.
+//   b = base exp yield of the fainted species (modern BaseExperienceTable.c values)
+//   L = level of the fainted mon
+// floor(b * L / 7), then x1.5 (rounded down) when the fainted mon belongs to a
+// Trainer. Level-independent. 1 participant; Lucky Egg / traded x1.5 not modelled.
+function vanillaExpGain(b, L, trainer) {
+	var te = Math.floor(b * L / 7);
+	if (trainer) te = Math.floor(te * 3 / 2);
+	return te < 1 ? 1 : te;
+}
+
+// Fill the "Experience" panel under the enemy team. Rows always come from an enemy
+// Trainer's party, so the Trainer 1.5x always applies here.
+function calcExpDropped() {
+	var $box = $(".switch-ai");
+	var $rows = $(".switch-ai-container .switching-from");
+	if (!$box.length || !$rows.length || typeof ELECTRUM_BASEEXP === "undefined") { $box.hide(); return; }
+
+	var shown = 0;
+	$rows.each(function () {
+		var setName = $(this).attr("data-set") || "";
+		var species = setName.substring(0, setName.indexOf(" ("));
+		var key = setName.substring(setName.indexOf("(") + 1, setName.lastIndexOf(")"));
+		var setObj = (setdex[species] || {})[key];
+		var b = ELECTRUM_BASEEXP[species];
+		var $xp = $(this).find(".xp");
+		if (!setObj || !b) { $xp.text(""); return; }
+		var exp = vanillaExpGain(b, setObj.level || 1, true);
+		$xp.text("+" + exp.toLocaleString())
+		   .attr("title", "EXP this Pokémon gives (gen-4 formula floor(baseExp * level / 7), Trainer x1.5; 1 participant, no Lucky Egg / trade bonus).");
+		shown++;
+	});
+	if (shown) $box.show(); else $box.hide();
+}
 
 function applyIconColors() {
-	$(".team-box .pokemon-icon").removeClass("speed-faster speed-slower speed-tie damage-ol damage-ol-pr damage-ol-or damage-pl damage-pl-pr damage-pl-or damage-or damage-pr");
+	$(".team-box .pokemon-icon").removeClass("speed-faster speed-slower speed-tie dmg dmg-l-hardcounter dmg-l-walls dmg-l-alwaysko dmg-l-mayko dmg-r-alwaysdied dmg-r-maydie");
 	var speedBorders = $("#speedBorders").prop("checked");
 	var damageColors = $("#damageColors").prop("checked");
 	if (!(speedBorders || damageColors)) return;
@@ -1820,16 +1876,32 @@ function applyIconColors() {
 		if (damageColors) {
 			var p1HighestCalc = calculation[0].filter(x => !x.move.named("Explosion", "Self-Destruct", "Memento")).map(x => x.damage).sort((a, b) => ((typeof b == "number" ? b : b[b.length - 1]) - (typeof a == "number" ? a : a[a.length - 1])))[0];
 			var p2HighestCalc = calculation[1].map(x => x.damage).sort((a, b) => ((typeof b == "number" ? b : b[b.length - 1]) - (typeof a == "number" ? a : a[a.length - 1])))[0];
-			var p1MinRoll = typeof p1HighestCalc == "number" ? p1HighestCalc : p1HighestCalc[0];
-			var p1MaxRoll = typeof p1HighestCalc == "number" ? p1HighestCalc : p1HighestCalc[p1HighestCalc.length - 1];
-			var p2MinRoll = typeof p2HighestCalc == "number" ? p2HighestCalc : p2HighestCalc[0];
-			var p2MaxRoll = typeof p2HighestCalc == "number" ? p2HighestCalc : p2HighestCalc[p2HighestCalc.length - 1];
-			var result = "damage";
-			if (p1MinRoll >= enemy.stats.hp) result += "-ol";
-			else if ((p1MaxRoll >= enemy.stats.hp)) result += "-pl";
-			if (p2MinRoll >= mon.stats.hp) result += "-or";
-			else if ((p2MaxRoll >= mon.stats.hp)) result += "-pr";
-			if (result !== "damage") $(this).addClass(result);
+			var roll = function (calc, hi) {
+				if (calc == null) return 0;
+				if (typeof calc == "number") return calc;
+				return hi ? calc[calc.length - 1] : calc[0];
+			};
+			var p1MinRoll = roll(p1HighestCalc, false), p1MaxRoll = roll(p1HighestCalc, true);
+			var p2MinRoll = roll(p2HighestCalc, false), p2MaxRoll = roll(p2HighestCalc, true);
+
+			var dmgClasses = [];
+			// Left half — player -> enemy. If the enemy's strongest hit (max roll) can't
+			// break 25% of the player's max HP, this is a favourable wall matchup: cyan if
+			// the player can still roll a KO, blue otherwise. Else it's a plain offence read.
+			if (p2MaxRoll < mon.stats.hp * 0.25) {
+				dmgClasses.push(p1MaxRoll >= enemy.stats.hp ? "dmg-l-hardcounter" : "dmg-l-walls");
+			} else if (p1MinRoll >= enemy.stats.hp) {
+				dmgClasses.push("dmg-l-alwaysko");
+			} else if (p1MaxRoll >= enemy.stats.hp) {
+				dmgClasses.push("dmg-l-mayko");
+			}
+			// Right half — enemy -> player.
+			if (p2MinRoll >= mon.stats.hp) {
+				dmgClasses.push("dmg-r-alwaysdied");
+			} else if (p2MaxRoll >= mon.stats.hp) {
+				dmgClasses.push("dmg-r-maydie");
+			}
+			if (dmgClasses.length) $(this).addClass("dmg " + dmgClasses.join(" "));
 		}
 	});
 }
@@ -1886,6 +1958,7 @@ function removeSet(set) {
 	if (!Object.keys(customSets[mon]).length) delete customSets[mon];
 	updateDex(customSets);
 	$(`.pokemon-icon[data-set="${set}"]`).remove();
+	saveTeamMembers();
 }
 
 function deadSet(set, dead) {
@@ -1907,6 +1980,18 @@ $("#clearTrash").on("click", function() {
 	}
 });
 
+// Move every icon out of the Team and back into Box 1. Non-destructive (no sets
+// deleted), so no confirm; re-run the box search if one is active so the new
+// arrivals get filtered.
+$("#clearTeam").on("click", function() {
+	var $icons = $("#team .pokemon-icon");
+	if (!$icons.length) return;
+	$("#box1").append($icons);
+	$("#clearTeam").prop("disabled", true);
+	saveTeamMembers();
+	if (searchActive) $(".teambox-searchbar").trigger("input");
+});
+
 function removeAllSets() {
 	localStorage.removeItem("customsets");
 	for (var species in setdex) {
@@ -1916,7 +2001,8 @@ function removeAllSets() {
 	}
 	$(iconDropzones).find(".pokemon-icon").remove();
 	$(allPokemon("#importedSetsOptions")).hide();
-	$("#clearTrash, #clearAllBoxes, #exportBox").prop("disabled", true);
+	$("#clearTrash, #clearAllBoxes, #exportBox, #clearTeam").prop("disabled", true);
+	try { localStorage.removeItem("teamMembers"); } catch (e) {}
 	reloadEncounters();
 }
 

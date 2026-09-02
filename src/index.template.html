@@ -644,6 +644,9 @@
                     <legend align="center">Team/Box</legend>
                     <legend align="center">Team</legend>
                     <div id="team" class="mon-container"></div>
+                    <div style="text-align: center;">
+                        <button id="clearTeam" title="Move every Pokémon in the Team back into the Box." disabled>Clear Team</button>
+                    </div>
                     <div class="tag-partner hide">
                         <legend align="center">Doubles' Partner</legend>
                         <div id="tag-partner" class="mon-container"></div>
@@ -1512,6 +1515,11 @@
                     <button id="previous-trainer" disabled>Previous Trainer</button>
                     <button id="next-trainer" disabled>Next Trainer</button>
                     <button id="reset-trainer">Reset</button>
+                    <div class="switch-ai hide">
+                        <hr />
+                        <legend align="center">Experience</legend>
+                        <div class="switch-ai-container"></div>
+                    </div>
                 </fieldset>
             </div>
         </div>
@@ -1701,6 +1709,10 @@
         <p class="rule"><span class="cond">Target absorbs the move's type: Volt Absorb / Lightning Rod / Motor Drive,
         Water Absorb / Storm Drain / Dry Skin, Flash Fire / Well-Baked Body / Thermal Exchange, Sap Sipper, Levitate /
         Earth Eater, Soundproof vs sound (no Mold Breaker)</span> <span class="pts minus">&minus;15</span></p>
+        <p class="ai-note">A Ground move stops counting as walled once the target is grounded &mdash; Gravity, Iron
+        Ball, Ingrain, Roost, or Smack Down / Thousand Arrows. That drops the Flying-type immunity (no more
+        <span class="pts minus">&minus;25</span>) and the Levitate / Eelevate absorb penalty (no more
+        <span class="pts minus">&minus;15</span>); Earth Eater keeps its immunity even when grounded.</p>
         <p class="rule"><span class="cond">OHKO move vs Sturdy or higher-level target</span> <span class="pts minus">&minus;15</span></p>
         <p class="rule"><span class="cond">Spicy Spray on target, move doesn't kill</span>
         <span class="pts minus">&minus;2</span> phys / <span class="pts minus">&minus;1</span> spec (skip if attacker
@@ -1712,7 +1724,8 @@
         separating two attacks is in Section D.</p>
 
         <h2 class="ai-section">B &middot; Post-KO switch-in</h2>
-        <p>After a faint the AI picks its next mon on its own scale. Every living benched mon not already in or queued
+        <p>After a faint; and also for every voluntary switch in Section C; the AI picks its next mon
+        on this scale. Every living benched mon not already in or queued
         starts at <span class="pts">100</span>. For each it weighs its best hit on the opponent vs the opponent's best
         hit back (% of each mon's HP), who's faster (priority ignored), and whether either scores an OHKO (Focus Sash /
         Sturdy / Disguise / Ice Face respected). "Faster" / "slower" below = the candidate vs the opponent; a speed-tie
@@ -1740,8 +1753,8 @@
         switches that turn.</p>
 
         <p class="ai-group">1. Immunity switch</p>
-        <p>Runs every turn, ignores HP and move quality. Picks its own replacement (the others use the Post-KO
-        switch-in logic in Section B).</p>
+        <p>Runs every turn, ignores HP and move quality. Whether to switch is decided here; the replacement itself
+        is picked by the Post-KO switch-in logic in Section B, the same as every other switch.</p>
         <p class="rule"><span class="cond">A benched mon is immune (by ability or 0&times; typing) to the player's
         highest-damage move</span> 25% chance to switch to it</p>
         <p class="rule"><span class="cond">A benched mon is immune to the player's last used move</span> 50% chance</p>
@@ -1753,15 +1766,24 @@
         the AI is slower and the player also OHKOs it</p>
         <p class="rule"><span class="cond">Each candidate must survive coming in</span> not OHKO'd if faster, not
         2HKO'd if slower</p>
-        <p class="rule"><span class="cond">Each candidate must deal &ge; 35% of the player's current HP</span> the
-        one dealing the most is chosen</p>
+        <p class="rule"><span class="cond">At least one qualifying benched mon must deal &ge; 35% of the player's
+        current HP</span> otherwise the roll is skipped</p>
 
         <p class="ai-group">2. Perish Song</p>
         <p class="rule"><span class="cond">The AI mon faints to Perish Song at the end of this turn and any benched
         mon is alive</span> switches, no roll</p>
 
-        <p class="ai-group">3. Bad matchup</p>
-        <p>Runs only if checks 1 and 2 didn't fire. Needs <b>all</b> of the following, then a 50% coin flip decides:</p>
+        <p class="ai-group">3. Zero to Hero (Palafin only)</p>
+        <p>A base-form Palafin with Zero to Hero is guaranteed to switch out by hand so it comes back in Hero Form.
+        No HP gate, no roll, can fire turn 1; the replacement is picked by Section B. A living benched mon must exist.</p>
+        <p class="rule"><span class="cond">Palafin is slower than the player's mon</span> switches</p>
+        <p class="rule"><span class="cond">Palafin is faster but its pivot move is walled by a type or absorb
+        immunity</span> switches</p>
+        <p class="rule"><span class="cond">Palafin is trapped</span> does <i>not</i> apply; it clicks its pivot
+        move instead (Section D, <span class="pts plus">+15</span>)</p>
+
+        <p class="ai-group">4. Bad matchup</p>
+        <p>Runs only if checks 1&ndash;3 didn't fire. Needs <b>all</b> of the following, then a 50% coin flip decides:</p>
         <p class="rule"><span class="cond">Every usable move scores 95 or lower</span> (net &minus;5 or worse from the
         100 base)</p>
         <p class="rule"><span class="cond">AND the AI mon is above 50% HP</span></p>
@@ -1993,6 +2015,10 @@
         <span class="pts plus">+8</span> if the AI's best damage is under 30% of the target's HP,
         <span class="pts plus">+8</span> if the AI is faster, about to be KO'd, has a switch, and the target has no
         priority move</p>
+        <p class="rule"><span class="cond">U-turn / Volt Switch / Flip Turn from a base-form Palafin with Zero to
+        Hero</span> <span class="pts plus">+15</span> if the pivot connects (not walled by a type or absorb
+        immunity) and Palafin either moves first or is trapped; the fastest route to Hero Form. If the
+        pivot is walled, or Palafin is slower and not trapped, it takes the guaranteed switch in Section C instead</p>
         <p class="rule"><span class="cond">Parting Shot</span> <span class="pts plus">+8</span> if the AI's best damage is
         under 30% of the target's max HP, or if the AI is faster and about to be KO'd. Then <span class="pts minus">&minus;15</span>
         if the AI can KO instead, <span class="pts minus">&minus;8</span> if the target is under 30% HP,
