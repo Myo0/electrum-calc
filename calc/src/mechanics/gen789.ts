@@ -232,7 +232,8 @@ export function calculateSMSSSV(
 
   // Merciless does not ignore Shell Armor, damage dealt to a poisoned Pokemon with Shell Armor
   // will not be a critical hit (UltiMario)
-  const isCritical = !defender.hasAbility('Battle Armor', 'Shell Armor') &&
+  // Electrum: Leaf Guard and Magma Armor also block critical hits.
+  const isCritical = !defender.hasAbility('Battle Armor', 'Shell Armor', 'Leaf Guard', 'Magma Armor') &&
     (move.isCrit || (attacker.hasAbility('Merciless') && defender.hasStatus('psn', 'tox'))) &&
     move.timesUsed === 1;
 

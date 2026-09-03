@@ -164,3 +164,36 @@ input.select2-input {
     */
     background: url('../js/vendor/select2/select2.png') no-repeat 100% -22px, var(--background);
 }
+
+/* ---- Pokedex list view (vendored PS utilichart) dark overrides ---- */
+.dex-searchbar { background: #262626; color: var(--text); border-color: #555; }
+.dex-list-body { background: #1e1e1e; border-color: #444; }
+#dex-wrapper .utilichart li > a { color: #ddd; }
+#dex-wrapper .utilichart li > a:hover { border-color: #3a3a3a; background: #2b2b2b; }
+#dex-wrapper .utilichart .col { color: #d5d5d5; }
+#dex-wrapper .utilichart a:hover .col,
+#dex-wrapper .utilichart .cur .col { color: #fff; }
+#dex-wrapper .utilichart .pokemonnamecol,
+#dex-wrapper .utilichart .movenamecol,
+#dex-wrapper .utilichart .namecol,
+#dex-wrapper .utilichart .shortpokemonnamecol { color: var(--text); }
+#dex-wrapper .utilichart .statcol em,
+#dex-wrapper .utilichart .bstcol em,
+#dex-wrapper .utilichart .labelcol em,
+#dex-wrapper .utilichart .widelabelcol em,
+#dex-wrapper .utilichart .pplabelcol em { color: #999; }
+#dex-wrapper .utilichart .abilitydesccol,
+#dex-wrapper .utilichart .movedesccol { color: #999; }
+#dex-wrapper .utilichart .hacol { color: #aaa; }
+#dex-wrapper .utilichart h3 {
+    background: #2b3a52;
+    color: #dfe8f5;
+    border-color: #45536e;
+    text-shadow: none;
+    box-shadow: none;
+}
+#dex-wrapper .utilichart .sortrow { background: #333; border-bottom-color: #555; color: var(--text); }
+#dex-wrapper .utilichart .sortcol { color: var(--text); }
+#dex-wrapper .utilichart .sortcol.cur { background: #444; }
+#dex-wrapper .utilichart .sortcol:hover { background: #3c3c3c; }
+#dex-wrapper .utilichart .sortcol.numsortcol.cur { background: #333; }

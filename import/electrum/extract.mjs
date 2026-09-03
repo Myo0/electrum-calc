@@ -9,6 +9,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -95,6 +96,28 @@ function numericDefines(file, prefix) {
   const re = new RegExp(`^#define\\s+(${prefix}[A-Z0-9_]+)\\s+(\\d+)\\s*(?://.*)?$`, 'gm');
   let m;
   while ((m = re.exec(read(file)))) map[m[1]] = +m[2];
+  return map;
+}
+
+// Like numericDefines but also resolves simple computed ones:
+//   #define ABILITY_X (ABILITY_Y + 1)   |   #define ABILITY_X ABILITY_Y   |   bare int
+// Iterated to a fixed point so chains resolve.
+function resolvedDefines(file, prefix) {
+  const raw = {};
+  const re = new RegExp(`^#define\\s+(${prefix}[A-Z0-9_]+)\\s+(.+?)\\s*(?://.*)?$`, 'gm');
+  let m;
+  while ((m = re.exec(read(file)))) raw[m[1]] = m[2].trim().replace(/^\(|\)$/g, '').trim();
+  const map = {};
+  for (let pass = 0; pass < 6; pass++) {
+    let changed = false;
+    for (const [k, expr] of Object.entries(raw)) {
+      if (k in map) continue;
+      if (/^\d+$/.test(expr)) { map[k] = +expr; changed = true; continue; }
+      const e = expr.match(new RegExp(`^(${prefix}[A-Z0-9_]+)\\s*([+\\-]\\s*\\d+)?$`));
+      if (e && e[1] in map) { map[k] = map[e[1]] + (e[2] ? +e[2].replace(/\s+/g, '') : 0); changed = true; }
+    }
+    if (!changed) break;
+  }
   return map;
 }
 
@@ -290,13 +313,31 @@ let SPECIES_CONST_TO_NAME = {};
 // populated by extractSpecies(), reused by extractTrainers().
 let SPECIES_CONST_TO_CALCKEY = {};
 
+// Electrum's Species.c `.name` field is capped at 10 chars, so ~26 gen-8/9 names come out
+// truncated/mangled ("Fletchinder" -> "Flechinder", "Basculegion" -> "Basclegion", "Iron
+// Valiant" -> "Iron Valor"). Correct them at the point Species.c is read (extractSpecies
+// pass 1) so every downstream key is right: calc species.ts, mega-stone map, trainer sets,
+// save maps, dex ids / URLs, and sprite filenames. Forms inherit the fixed base name.
+// The extractor still flags any NEW mismatch it sees so this list can be extended.
+const SPECIES_NAME_OVERRIDES = {
+  SPECIES_FLETCHINDER: 'Fletchinder', SPECIES_CORVISQUIRE: 'Corvisquire', SPECIES_CORVIKNIGHT: 'Corviknight',
+  SPECIES_BARRASKEWDA: 'Barraskewda', SPECIES_CENTISKORCH: 'Centiskorch', SPECIES_MEOWSCARADA: 'Meowscarada',
+  SPECIES_DUDUNSPARCE: 'Dudunsparce', SPECIES_BRUTE_BONNET: 'Brute Bonnet', SPECIES_FLUTTER_MANE: 'Flutter Mane',
+  SPECIES_SLITHER_WING: 'Slither Wing', SPECIES_SANDY_SHOCKS: 'Sandy Shocks', SPECIES_ROARING_MOON: 'Roaring Moon',
+  SPECIES_IRON_JUGULIS: 'Iron Jugulis', SPECIES_IRON_VALIANT: 'Iron Valiant', SPECIES_POLTCHAGEIST: 'Poltchageist',
+  SPECIES_BASCULEGION: 'Basculegion', SPECIES_CRABOMINABLE: 'Crabominable', SPECIES_BLACEPHALON: 'Blacephalon',
+  SPECIES_POLTEAGEIST: 'Polteageist', SPECIES_STONJOURNER: 'Stonjourner', SPECIES_SQUAWKABILLY: 'Squawkabilly',
+  SPECIES_KILOWATTREL: 'Kilowattrel', SPECIES_BRAMBLEGHAST: 'Brambleghast', SPECIES_WALKING_WAKE: 'Walking Wake',
+  SPECIES_FEZANDIPITI: 'Fezandipiti', SPECIES_GOUGING_FIRE: 'Gouging Fire', SPECIES_IRON_BOULDER: 'Iron Boulder',
+};
+
 // data/Evolutions.c -> Set of SPECIES_* consts that still have a real evolution.
 // The calc keys Eviolite off species.nfe, so without this every mon reads as fully evolved.
 function nfeSpeciesSet() {
   const set = new Set();
   const text = readMaybe('data/Evolutions.c');
   if (!text) return set;
-  const evo = /\{\s*(EVO_[A-Z0-9_]+)\s*,\s*[^,{}]*,\s*(SPECIES_[A-Z0-9_]+)\s*\}/g;
+  const evo = /\{\s*(EVO_[A-Z0-9_]+)\s*,\s*[^,{}]*,\s*((?:MON_WITH_FORM\([^)]*\)|SPECIES_[A-Z0-9_]+))\s*\}/g;
   for (const {key, body} of entries(text, 'SPECIES_')) {
     let m;
     while ((m = evo.exec(body))) {
@@ -318,7 +359,7 @@ function extractSpecies() {
   const all = [];
   const constToName = SPECIES_CONST_TO_NAME;
   for (const {key, body} of entries(text, 'SPECIES_')) {
-    const name = scalar(braceField(body, 'textData') ?? '', 'name');
+    const name = SPECIES_NAME_OVERRIDES[key] || scalar(braceField(body, 'textData') ?? '', 'name');
     const isForm = key in formMap;
     // Form entries carry `.name = "-----"` in Species.c; name is derived from formMap.
     if ((!name || name === '-----') && !isForm) continue;
@@ -912,6 +953,8 @@ function extractTrainers() {
 const ICON_OUT = path.resolve(HERE, '../../src/img/dex/icon/species');
 const LARGE_OUT = path.resolve(HERE, '../../src/img/dex/large/species');
 const toID = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// dex id: like toID but keeps the ♀/♂ split (Nidoran) instead of colliding on "nidoran".
+const dexId = s => toID(String(s).replace(/♀/g, ' f').replace(/♂/g, ' m'));
 
 const CRC32_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -953,6 +996,87 @@ function pngKeyIndex0Transparent(file) {
   return true;
 }
 
+function pngChunk(type, data) {
+  const c = Buffer.alloc(12 + data.length);
+  c.writeUInt32BE(data.length, 0);
+  c.write(type, 4, 'ascii');
+  data.copy(c, 8);
+  c.writeUInt32BE(crc32(c.subarray(4, 8 + data.length)), 8 + data.length);
+  return c;
+}
+
+function pngPaeth(a, b, c) {
+  const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
+// Undo PNG scanline filtering -> flat raw bitmap (bpr bytes/row, no filter bytes).
+function pngUnfilter(data, height, bpr, bpp) {
+  const stride = bpr + 1, out = Buffer.alloc(height * bpr);
+  for (let y = 0; y < height; y++) {
+    const ft = data[y * stride], inOff = y * stride + 1, outOff = y * bpr;
+    for (let x = 0; x < bpr; x++) {
+      const raw = data[inOff + x];
+      const a = x >= bpp ? out[outOff + x - bpp] : 0;
+      const b = y > 0 ? out[outOff - bpr + x] : 0;
+      const c = x >= bpp && y > 0 ? out[outOff - bpr + x - bpp] : 0;
+      let v;
+      switch (ft) {
+        case 0: v = raw; break;
+        case 1: v = raw + a; break;
+        case 2: v = raw + b; break;
+        case 3: v = raw + ((a + b) >> 1); break;
+        case 4: v = raw + pngPaeth(a, b, c); break;
+        default: throw new Error('pngUnfilter: bad filter type ' + ft);
+      }
+      out[outOff + x] = v & 0xff;
+    }
+  }
+  return out;
+}
+
+// hg-engine party icons are 32x64 = a 2-frame vertical strip (idle frame 0 on top,
+// frame 1 below). The dex only shows a static icon, and only the list view has the
+// CSS to crop one frame — everywhere else (evo tree, forme chips, learnset / ability
+// / location lists) rendered the raw 32x64 and stacked/overflowed. Rewrite the file
+// in place keeping just the top width x width frame so every <img> is a clean square.
+function pngCropTopFrame(file) {
+  const b = fs.readFileSync(file);
+  if (b.length < 8 || b.readUInt32BE(0) !== 0x89504e47) return false;
+  const chunks = [];
+  for (let o = 8; o + 12 <= b.length;) {
+    const len = b.readUInt32BE(o), type = b.toString('ascii', o + 4, o + 8);
+    chunks.push({type, data: b.subarray(o + 8, o + 8 + len)});
+    o += 12 + len;
+    if (type === 'IEND') break;
+  }
+  const ihdr = chunks.find(c => c.type === 'IHDR');
+  if (!ihdr) return false;
+  const width = ihdr.data.readUInt32BE(0), height = ihdr.data.readUInt32BE(4);
+  const bitDepth = ihdr.data[8], colorType = ihdr.data[9], interlace = ihdr.data[12];
+  if (interlace !== 0 || height !== width * 2) return false;   // only untouched 2-frame strips
+  const channels = colorType === 2 ? 3 : colorType === 6 ? 4 : colorType === 4 ? 2 : 1;
+  const bpr = Math.ceil(width * bitDepth * channels / 8);
+  const bpp = Math.max(1, Math.ceil(bitDepth * channels / 8));
+  const idat = Buffer.concat(chunks.filter(c => c.type === 'IDAT').map(c => c.data));
+  const raw = pngUnfilter(zlib.inflateSync(idat), height, bpr, bpp);
+  const newHeight = height / 2, stride = bpr + 1;
+  const filtered = Buffer.alloc(newHeight * stride);          // filter type 0 (None) on every row
+  for (let y = 0; y < newHeight; y++) raw.copy(filtered, y * stride + 1, y * bpr, y * bpr + bpr);
+  const newIhdr = Buffer.from(ihdr.data);
+  newIhdr.writeUInt32BE(newHeight, 4);
+  const newIdat = zlib.deflateSync(filtered, {level: 9});
+  const parts = [b.subarray(0, 8)];
+  let wroteIdat = false;
+  for (const c of chunks) {
+    if (c.type === 'IHDR') parts.push(pngChunk('IHDR', newIhdr));
+    else if (c.type === 'IDAT') { if (!wroteIdat) { parts.push(pngChunk('IDAT', newIdat)); wroteIdat = true; } }
+    else parts.push(pngChunk(c.type, Buffer.from(c.data)));
+  }
+  fs.writeFileSync(file, Buffer.concat(parts));
+  return true;
+}
+
 // Copy hg-engine party icons (data/graphics/sprites/<folder>/icon.png) into the calc,
 // plus the male front battle sprite (<folder>/male/front.png) as the "large" art the
 // Box tab renders. Folder name == SPECIES_<NAME> const lowercased; resolve via
@@ -968,21 +1092,28 @@ function extractSprites() {
   for (const f of fs.readdirSync(LARGE_OUT)) {
     if (f.endsWith('-f.png')) fs.rmSync(path.join(LARGE_OUT, f));
   }
-  let copied = 0, keyed = 0, fronts = 0, frontsKeyed = 0, frontsFemale = 0;
+  let copied = 0, keyed = 0, cropped = 0, fronts = 0, frontsKeyed = 0, frontsFemale = 0;
   const unmapped = [];
   for (const folder of fs.readdirSync(dir)) {
     const src = path.join(dir, folder, 'icon.png');
     if (!fs.existsSync(src)) continue;
     const key = SPECIES_CONST_TO_CALCKEY['SPECIES_' + folder.toUpperCase()];
     if (!key) { unmapped.push(folder); continue; }
-    const dest = path.join(ICON_OUT, `${toID(key)}.png`);
+    const dest = path.join(ICON_OUT, `${dexId(key)}.png`);
     fs.copyFileSync(src, dest);
+    if (pngCropTopFrame(dest)) cropped++;
     if (pngKeyIndex0Transparent(dest)) keyed++;
     copied++;
 
-    const front = path.join(dir, folder, 'male', 'front.png');
-    if (fs.existsSync(front)) {
-      const fdest = path.join(LARGE_OUT, `${toID(key)}.png`);
+    // Female-only species (Kangaskhan, Wormadam, Nidoran-F, Ogerpon, Salazzle, ...) and
+    // the -Female form folders ship a 0-byte male/front.png stub with the real art under
+    // female/front.png — fall back to that so the panel isn't blank.
+    const frontM = path.join(dir, folder, 'male', 'front.png');
+    const frontFem = path.join(dir, folder, 'female', 'front.png');
+    const sizeOf = p => { try { return fs.statSync(p).size; } catch { return 0; } };
+    const front = sizeOf(frontM) > 100 ? frontM : (sizeOf(frontFem) > 100 ? frontFem : frontM);
+    if (sizeOf(front) > 100) {
+      const fdest = path.join(LARGE_OUT, `${dexId(key)}.png`);
       fs.copyFileSync(front, fdest);
       if (pngKeyIndex0Transparent(fdest)) frontsKeyed++;
       fronts++;
@@ -990,18 +1121,17 @@ function extractSprites() {
       // Gender-dimorphic species: hg-engine ships female/front.png in every folder,
       // but it's a byte copy of the male one for the ~1100 non-dimorphic mons (and a
       // 0-byte stub for a handful, e.g. Meowstic). Only emit <id>-f.png when it's a
-      // real, distinct file; box-controls falls back to <id>.png otherwise.
-      const frontF = path.join(dir, folder, 'female', 'front.png');
-      if (fs.existsSync(frontF)) {
-        const fBuf = fs.readFileSync(frontF);
-        if (fBuf.length > 100 && !fBuf.equals(fs.readFileSync(front))) {
-          fs.writeFileSync(path.join(LARGE_OUT, `${toID(key)}-f.png`), fBuf);
+      // real, distinct file AND we didn't already fall back to it above.
+      if (front === frontM && fs.existsSync(frontFem)) {
+        const fBuf = fs.readFileSync(frontFem);
+        if (fBuf.length > 100 && !fBuf.equals(fs.readFileSync(frontM))) {
+          fs.writeFileSync(path.join(LARGE_OUT, `${dexId(key)}-f.png`), fBuf);
           frontsFemale++;
         }
       }
     }
   }
-  console.log(`sprites: ${copied} party icons -> src/img/dex/icon/species/  (${keyed} keyed transparent)`);
+  console.log(`sprites: ${copied} party icons -> src/img/dex/icon/species/  (${keyed} keyed transparent, ${cropped} cropped 32x64 -> 32x32)`);
   console.log(`sprites: ${fronts} front sprites -> src/img/dex/large/species/  (${frontsKeyed} keyed transparent, ${frontsFemale} female variants, ${unmapped.length} folders unmapped: numbered formes / non-species)`);
 }
 
@@ -1100,6 +1230,834 @@ function extractSaveMaps() {
   console.log(`save maps: ${Object.keys(ID_SPECIES).length} species / ${Object.keys(ID_MOVE).length} moves / ${Object.keys(ID_ITEM).length} items / ${Object.keys(ID_ABILITY).length} abilities`);
 }
 
+/* --------------------------------- dex --------------------------------- */
+// Regenerates the Pokedex browser globals under src/js/data/dex/ from hg-engine data:
+//   species.js (SPECIES), moves.js (MOVES), abilities.js (ABILITIES), items.js (ITEMS),
+//   locations.js (LOCATIONS), encounter_methods.js (ENCOUNTER_METHODS).
+// natures.js / types.js / stats.js / categories.js are game-agnostic gen-6 standard and
+// stay as hand-maintained files. Must run AFTER extractSpecies() (needs SPECIES_CONST_TO_*).
+
+const DEX_OUT = path.join(UI_DATA_OUT, 'dex');
+
+function writeDexGlobal(file, name, obj) {
+  fs.mkdirSync(DEX_OUT, {recursive: true});
+  const keys = Object.keys(obj);
+  const body = keys.map((k, i) =>
+    `  ${JSON.stringify(k)}: ${JSON.stringify(obj[k])}${i < keys.length - 1 ? ',' : ''}`).join('\n');
+  fs.writeFileSync(path.join(DEX_OUT, file),
+    `/* GENERATED by import/electrum/extract.mjs - do not edit by hand. */\n` +
+    `const ${name} = {\n${body}\n};\n`);
+}
+
+const GROWTH_NAME = {
+  GROWTH_MEDIUM_FAST: 'Medium Fast', GROWTH_ERRATIC: 'Erratic', GROWTH_FLUCTUATING: 'Fluctuating',
+  GROWTH_MEDIUM_SLOW: 'Medium Slow', GROWTH_FAST: 'Fast', GROWTH_SLOW: 'Slow',
+};
+
+// genderRatio byte: P(female) = byte/256; 255 = genderless.
+function genderRatioStr(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n === 255) return 'Genderless';
+  if (n === 0) return '100% Male';
+  if (n === 254) return '100% Female';
+  const f = +(n / 256 * 100).toFixed(1);
+  return `${+(100 - f).toFixed(1)}% Male, ${f}% Female`;
+}
+
+function genFromDexNum(n) {
+  if (!n) return 0;
+  const b = [151, 251, 386, 493, 649, 721, 809, 905, 1025];
+  for (let i = 0; i < b.length; i++) if (n <= b[i]) return i + 1;
+  return 9;
+}
+
+// Encounter slot probabilities — authoritative per the user's Electrum encounter
+// spreadsheet (these override the raw src/field/encounter_check.c roll ranges).
+const LAND_RATES = [10, 10, 10, 10, 10, 10, 10, 10, 10, 5, 4, 1];
+const SURF_RATES = [40, 20, 20, 10, 10];
+const ROD_RATES  = [40, 20, 20, 10, 10];
+const RS_RATES   = [70, 30];
+const HB_RATES   = [20, 20, 20, 20, 10, 10];
+
+// Hand-curated display-name fixes; the auto-derived name from the ENCDATA_/headbutt
+// field is used otherwise. User feeds corrections in here over time.
+const LOCATION_NAME_OVERRIDES = {};
+const HB_LOCATION_OVERRIDES = {};
+
+function extractDex() {
+  const moveName = moveConstToName();          // MOVE_* -> "Name"
+  const itemName = itemConstToName();          // ITEM_* -> "Name"
+  const spNum    = resolvedDefines('include/constants/species.h', 'SPECIES_'); // resolves aliases like SPECIES_MAX_MON_NUM
+  const mvNum    = numericDefines('include/constants/moves.h', 'MOVE_');
+  const abNum    = resolvedDefines('include/constants/ability.h', 'ABILITY_'); // handles computed custom abilities
+  const formMap  = parseFormTable();           // formConst -> baseConst
+
+  const mvId = c => toID(moveName[c] || String(c).replace(/^MOVE_/, ''));
+  const itId = c => toID(itemName[c] || String(c).replace(/^ITEM_/, ''));
+  const spId = c => {
+    const mwf = String(c).match(/MON_WITH_FORM\(\s*(SPECIES_[A-Z0-9_]+)\s*,\s*(\d+)\s*\)/);
+    if (mwf) c = (FORM_BY_BASE_AND_INDEX[mwf[1]] || [])[+mwf[2] - 1] || mwf[1];
+    return dexId(SPECIES_CONST_TO_CALCKEY[c] || SPECIES_CONST_TO_NAME[c] || String(c).replace(/^SPECIES_/, ''));
+  };
+
+  // Truncated Species.c names (10-char cap) are corrected at read time via the module-scope
+  // SPECIES_NAME_OVERRIDES, so `calcKey` here is already the full name. This still flags any
+  // NEW mismatch so the override list can be grown.
+  const nameFromConst = c => String(c).replace(/^SPECIES_/, '').toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, x => x.toUpperCase());
+  const nameMismatch = [];
+
+  const bodyByConst = {};
+  for (const {key, body} of entries(read('data/Species.c'), 'SPECIES_'))
+    if (!(key in bodyByConst)) bodyByConst[key] = body;
+
+  const hiddenAbil = {};
+  for (const m of readMaybe('data/HiddenAbilityTable.c')
+    .matchAll(/\[\s*(SPECIES_[A-Z0-9_]+)\s*\]\s*=\s*(ABILITY_[A-Z0-9_]+)/g)) hiddenAbil[m[1]] = m[2];
+
+  const baseExp = {};
+  for (const m of readMaybe('data/BaseExperienceTable.c')
+    .matchAll(/\[\s*(SPECIES_[A-Z0-9_]+)\s*\]\s*=\s*(\d+)/g)) if (!(m[1] in baseExp)) baseExp[m[1]] = +m[2];
+
+  // per-species front-sprite animation data from data/SpriteOffsets.c:
+  //   animId  -> selects a transform program in NARC a/0/9/0 (import/electrum/anim/)
+  //   frames  -> the HGSS 2-frame swap timeline [[frameNo,duration,hShift,vShift], ...]
+  //   animDelay -> ticks to wait before the timeline starts
+  // Consumed by src/js/dex-sprite-vm.js on the species panel.
+  const spriteAnimId = {}, spriteFrames = {};
+  {
+    const so = readMaybe('data/SpriteOffsets.c');
+    for (const bm of so.matchAll(/\[\s*(SPECIES_[A-Z0-9_]+)\s*\]\s*=\s*\{/g)) {
+      const key = bm[1];
+      const seg = so.slice(bm.index, bm.index + 2400);
+      const am = seg.match(/\.frontHeader\s*=\s*\{[^}]*?\.animation\s*=\s*(-?\d+)/);
+      const dm = seg.match(/\.frontHeader\s*=\s*\{[^}]*?\.animationDelay\s*=\s*(-?\d+)/);
+      if (am) spriteAnimId[key] = +am[1];
+      const ff = seg.match(/\.frontFrames\s*=\s*\{([\s\S]*?)\.backHeader/);
+      if (ff) {
+        const frames = [];
+        for (const fm of ff[1].matchAll(/\.frameNo\s*=\s*(-?\d+)\s*,\s*\.duration\s*=\s*(\d+)\s*,\s*\.horizontalShift\s*=\s*(-?\d+)\s*,\s*\.verticalShift\s*=\s*(-?\d+)/g)) {
+          if (+fm[1] === -1) break;
+          frames.push([+fm[1], +fm[2], +fm[3], +fm[4]]);
+        }
+        if (frames.length) spriteFrames[key] = {frames, animDelay: dm ? +dm[1] : 0};
+      }
+    }
+  }
+  const sf = c => spriteFrames[c] || {};
+
+  let learn = {};
+  try { learn = JSON.parse(read('data/learnsets/learnsets.json')); } catch { /* no learnsets */ }
+
+  /* ---- evolutions ---- */
+  const EVO_MAP = {
+    EVO_LEVEL: ['Level', 'num'], EVO_LEVEL_NINJASK: ['Level', 'num'],
+    EVO_LEVEL_ATK_GT_DEF: ['Atk > Def', 'num'], EVO_LEVEL_ATK_EQ_DEF: ['Atk = Def', 'num'],
+    EVO_LEVEL_ATK_LT_DEF: ['Atk < Def', 'num'],
+    EVO_LEVEL_MALE: ['Level (Male)', 'num'], EVO_LEVEL_FEMALE: ['Level (Female)', 'num'],
+    EVO_LEVEL_PID_LO: ['Random', 'num'], EVO_LEVEL_PID_HI: ['Random', 'num'],
+    EVO_LEVEL_DAY: ['Level (Day)', 'num'], EVO_LEVEL_NIGHT: ['Level (Night)', 'num'],
+    EVO_LEVEL_DUSK: ['Level (Dusk)', 'num'], EVO_LEVEL_RAIN: ['Level (Rain)', 'num'],
+    EVO_LEVEL_NATURE_AMPED: ['Level (Amped)', 'num'], EVO_LEVEL_NATURE_LOW_KEY: ['Level (Low Key)', 'num'],
+    EVO_LEVEL_DARK_TYPE_MON_IN_PARTY: ['Level (Dark-type in party)', 'num'],
+    EVO_BEAUTY: ['Beauty', 'num'],
+    EVO_FRIENDSHIP: ['Friendship', 'none'], EVO_FRIENDSHIP_DAY: ['Friendship (Day)', 'none'],
+    EVO_FRIENDSHIP_NIGHT: ['Friendship (Night)', 'none'],
+    EVO_STONE: ['Item', 'item'], EVO_STONE_MALE: ['Item (Male)', 'item'], EVO_STONE_FEMALE: ['Item (Female)', 'item'],
+    EVO_TRADE_ITEM: ['Trade (Item)', 'item'], EVO_ITEM_DAY: ['Item (Day)', 'item'], EVO_ITEM_NIGHT: ['Item (Night)', 'item'],
+    EVO_TRADE: ['Trade', 'none'], EVO_TRADE_SPECIFIC_MON: ['Trade', 'species'],
+    EVO_HAS_MOVE: ['Move learned', 'move'], EVO_HAS_MOVE_TYPE: ['Move type', 'none'],
+    EVO_OTHER_PARTY_MON: ['Party Pokemon', 'species'],
+    EVO_MAGNETIC_FIELD: ['Magnetic Field', 'none'], EVO_MOSSY_ROCK: ['Moss Rock', 'none'], EVO_ICY_ROCK: ['Ice Rock', 'none'],
+    EVO_LETS_GO: ['Walk 1000 steps', 'none'], EVO_FORM_ARGUMENT: ['Level', 'num'],
+  };
+  const evoExtra = (kind, p) =>
+    kind === 'num' ? (/^\d+$/.test(p) ? p : '') :
+    kind === 'item' ? itId(p) : kind === 'move' ? mvId(p) : kind === 'species' ? spId(p) : '';
+  const evosByConst = {};
+  for (const {key, body} of entries(readMaybe('data/Evolutions.c'), 'SPECIES_')) {
+    const list = [];
+    for (const m of body.matchAll(/\{\s*(EVO_[A-Z0-9_]+)\s*,\s*([^,{}]+?)\s*,\s*((?:MON_WITH_FORM\([^)]*\)|SPECIES_[A-Z0-9_]+))\s*\}/g)) {
+      const [, evoC, praw, tgt] = m;
+      if (evoC === 'EVO_NONE' || tgt === 'SPECIES_NONE') continue;
+      const p = praw.trim();
+      const info = EVO_MAP[evoC] || [titleize(evoC.replace(/^EVO_/, '')),
+        p.startsWith('ITEM_') ? 'item' : p.startsWith('MOVE_') ? 'move' :
+        p.startsWith('SPECIES_') ? 'species' : /^\d+$/.test(p) ? 'num' : 'none'];
+      list.push({species: spId(tgt), method: info[0], extra: String(evoExtra(info[1], p))});
+    }
+    if (list.length) evosByConst[key] = list;
+  }
+
+  /* ---- species.js ---- */
+  const SPECIES_OUT = {none: {num: 0, id: 'none', name: '-----', abilities: [], learnset: [], available: true}};
+  for (const [constKey, calcKey] of Object.entries(SPECIES_CONST_TO_CALCKEY)) {
+    const body = bodyByConst[constKey];
+    if (!body) continue;
+    const sd = braceField(body, 'speciesData') ?? '';
+    const bsRaw = braceField(sd, 'baseStats') ?? '';
+    const bs = {
+      hp: +scalar(bsRaw, 'hp'), atk: +scalar(bsRaw, 'attack'), def: +scalar(bsRaw, 'defense'),
+      spa: +scalar(bsRaw, 'spAttack'), spd: +scalar(bsRaw, 'spDefense'), spe: +scalar(bsRaw, 'speed'),
+    };
+    if (!Number.isFinite(bs.hp) || bs.hp === 0) continue;
+
+    const isForm = constKey in formMap;
+    const baseConst = isForm ? formMap[constKey] : constKey;
+    const name = calcKey;                 // already corrected at read time
+    const id = dexId(name);
+    if (!isForm && !SPECIES_NAME_OVERRIDES[constKey] && !/MAX_MON|_NONE|EGG$/.test(constKey)) {
+      const exp = nameFromConst(constKey);
+      if (dexId(name) !== dexId(exp) && !/[.'’♀♂:-]/.test(name) && !/[àáâäéèêëíîïóôöúûüñç]/i.test(name))
+        nameMismatch.push(`${constKey}: "${name}" vs "${exp}"`);
+    }
+
+    const types = [];
+    for (const t of listItems(braceField(sd, 'types'))) if (TYPE[t] && !types.includes(TYPE[t].toLowerCase())) types.push(TYPE[t].toLowerCase());
+    if (!types.length) types.push('normal');
+
+    const abils = [];
+    for (const a of listItems(braceField(sd, 'abilities'))) { const n = abilityName(a); if (n && !abils.includes(toID(n))) abils.push(toID(n)); }
+    const haC = hiddenAbil[constKey] || hiddenAbil[baseConst];
+    const haN = haC && haC !== 'ABILITY_NONE' ? abilityName(haC) : '';
+    const ha = haN ? toID(haN) : '';
+    if (ha && !abils.includes(ha)) abils.push(ha);  // `abilities` carries all (incl HA) for the detail panel
+
+    // Electrum keys the last mon's block by SPECIES_MAX_MON_NUM (= SPECIES_PECHARUNT + fakemons).
+    const num = spNum[baseConst] ?? spNum[constKey] ??
+      (/MAX_MON_NUM|MAX_CANONICAL/.test(constKey) ? (spNum.SPECIES_PECHARUNT || 1075) : 0);
+    let L = learn[constKey] || learn[baseConst] || {};
+    // Auto-transform battle forms (Aegislash-Blade, Wishiwashi-School, Darmanitan-Zen, ...)
+    // carry only a partial stub learnset in learnsets.json — fall back to the base's fuller
+    // list so the detail panel shows the real movepool.
+    const lsSize = x => x ? (x.LevelMoves || []).length + (x.MachineMoves || []).length +
+      (x.TutorMoves || []).length + (x.EggMoves || []).length : 0;
+    if (isForm && lsSize(L) < lsSize(learn[baseConst])) L = learn[baseConst];
+    const ls = [];
+    for (const e of (L.LevelMoves || [])) ls.push({move: mvId(e.Move), method: 'level', level: e.Level});
+    for (const mv of (L.MachineMoves || [])) ls.push({move: mvId(mv), method: 'tm'});
+    for (const mv of (L.TutorMoves || [])) ls.push({move: mvId(mv), method: 'tutor'});
+    for (const mv of (L.EggMoves || [])) ls.push({move: mvId(mv), method: 'egg'});
+
+    const wild = braceField(sd, 'wildHeldItems') ?? '';
+    const heldItems = {};
+    const wc = (scalar(wild, 'common') || '').trim(), wr = (scalar(wild, 'rare') || '').trim();
+    if (wc && wc !== 'ITEM_NONE') heldItems[itId(wc)] = 50;
+    if (wr && wr !== 'ITEM_NONE') heldItems[itId(wr)] = 5;
+
+    const wHg = +scalar(braceField(body, 'metricsData') ?? '', 'weightHectograms');
+
+    SPECIES_OUT[id] = {
+      // Electrum inserts ~50 slots after gen 4, so national >=~494 species read +50 vs the
+      // canonical dex number. Undo that shift just for the generation bucket.
+      num, id, name, gen: genFromDexNum(num > 493 && num <= 1075 ? num - 50 : num),
+      baseStats: bs, bst: bs.hp + bs.atk + bs.def + bs.spa + bs.spd + bs.spe,
+      types, catchRate: +scalar(sd, 'catchRate') || 0,
+      expYield: baseExp[constKey] ?? baseExp[baseConst] ?? 0,
+      genderRatio: genderRatioStr(scalar(sd, 'genderRatio')),
+      heldItems, growthRate: GROWTH_NAME[(scalar(sd, 'expRate') || '').trim()] || 'Medium Fast',
+      abilities: abils, hiddenAbility: ha, evos: evosByConst[constKey] || [], prevo: '', learnset: ls,
+      animId: spriteAnimId[constKey] ?? spriteAnimId[baseConst] ?? 0,
+      frames: (sf(constKey).frames || sf(baseConst).frames || []),
+      animDelay: (sf(constKey).animDelay ?? sf(baseConst).animDelay ?? 0),
+      baseSpecies: isForm ? dexId(SPECIES_CONST_TO_CALCKEY[baseConst] || '') : '',
+      formes: [], weight: Number.isFinite(wHg) && wHg > 0 ? +(wHg / 10).toFixed(1) : 0.1,
+      changes: {}, available: true,
+    };
+  }
+
+  // Gen-4 alternate formes (Deoxys A/D/S, Wormadam Sandy/Trash, Giratina-Origin,
+  // Shaymin-Sky, Rotom Heat/Wash/Frost/Fan/Mow) sit in Species.c as bare numbered
+  // slots SPECIES_496..507 with no name and no PokeFormDataTbl row — pokemon.c
+  // resolves them by arithmetic. Wire them up as hidden forms so the base species'
+  // detail panel can show them (they stay out of the main list via hideFromList).
+  {
+    const GEN4 = {
+      SPECIES_496: ['SPECIES_DEOXYS', 'Attack'],  SPECIES_497: ['SPECIES_DEOXYS', 'Defense'],
+      SPECIES_498: ['SPECIES_DEOXYS', 'Speed'],   SPECIES_499: ['SPECIES_WORMADAM', 'Sandy'],
+      SPECIES_500: ['SPECIES_WORMADAM', 'Trash'], SPECIES_501: ['SPECIES_GIRATINA', 'Origin'],
+      SPECIES_502: ['SPECIES_SHAYMIN', 'Sky'],    SPECIES_503: ['SPECIES_ROTOM', 'Heat'],
+      SPECIES_504: ['SPECIES_ROTOM', 'Wash'],     SPECIES_505: ['SPECIES_ROTOM', 'Frost'],
+      SPECIES_506: ['SPECIES_ROTOM', 'Fan'],      SPECIES_507: ['SPECIES_ROTOM', 'Mow'],
+    };
+    for (const [slot, [baseConst, sufWord]] of Object.entries(GEN4)) {
+      const body = bodyByConst[slot];
+      const baseId = dexId(SPECIES_CONST_TO_CALCKEY[baseConst] || '');
+      const base = SPECIES_OUT[baseId];
+      if (!body || !base) continue;
+      const sd = braceField(body, 'speciesData') ?? '';
+      const bsRaw = braceField(sd, 'baseStats') ?? '';
+      const bs = {
+        hp: +scalar(bsRaw, 'hp'), atk: +scalar(bsRaw, 'attack'), def: +scalar(bsRaw, 'defense'),
+        spa: +scalar(bsRaw, 'spAttack'), spd: +scalar(bsRaw, 'spDefense'), spe: +scalar(bsRaw, 'speed'),
+      };
+      if (!Number.isFinite(bs.hp) || bs.hp === 0) continue;
+      const name = `${base.name}-${sufWord}`;
+      const id = dexId(name);
+      if (SPECIES_OUT[id]) continue;
+      const types = [];
+      for (const t of listItems(braceField(sd, 'types'))) if (TYPE[t] && !types.includes(TYPE[t].toLowerCase())) types.push(TYPE[t].toLowerCase());
+      if (!types.length) types.push('normal');
+      const abils = [];
+      for (const a of listItems(braceField(sd, 'abilities'))) { const n = abilityName(a); if (n && !abils.includes(toID(n))) abils.push(toID(n)); }
+      const L = learn[slot] || learn[`${baseConst}_${sufWord.toUpperCase()}`] || learn[baseConst] || {};
+      const ls = [];
+      for (const e of (L.LevelMoves || [])) ls.push({move: mvId(e.Move), method: 'level', level: e.Level});
+      for (const mv of (L.MachineMoves || [])) ls.push({move: mvId(mv), method: 'tm'});
+      for (const mv of (L.TutorMoves || [])) ls.push({move: mvId(mv), method: 'tutor'});
+      for (const mv of (L.EggMoves || [])) ls.push({move: mvId(mv), method: 'egg'});
+      const wHg = +scalar(braceField(body, 'metricsData') ?? '', 'weightHectograms');
+      SPECIES_OUT[id] = {
+        num: base.num, id, name, gen: base.gen,
+        baseStats: bs, bst: bs.hp + bs.atk + bs.def + bs.spa + bs.spd + bs.spe,
+        types, catchRate: +scalar(sd, 'catchRate') || base.catchRate || 0,
+        expYield: baseExp[slot] ?? base.expYield ?? 0,
+        genderRatio: base.genderRatio,
+        heldItems: {}, growthRate: base.growthRate,
+        abilities: abils.length ? abils : base.abilities.slice(),
+        hiddenAbility: '', evos: [], prevo: '', learnset: ls.length ? ls : base.learnset,
+        baseSpecies: baseId, formes: [],
+        weight: Number.isFinite(wHg) && wHg > 0 ? +(wHg / 10).toFixed(1) : base.weight,
+        changes: {}, available: true, hideFromList: 1,
+      };
+
+      // sprites: these numbered slots have a real distinct icon.png but their
+      // male/front.png is a blank placeholder -> icon from the slot folder, big
+      // art from the base species' front.
+      try {
+        const num = slot.replace('SPECIES_', '');
+        const spriteDir = path.join(SRC, 'data', 'graphics', 'sprites');
+        const sIcon = path.join(spriteDir, num, 'icon.png');
+        if (fs.existsSync(sIcon)) {
+          const d = path.join(ICON_OUT, `${id}.png`);
+          fs.copyFileSync(sIcon, d); pngCropTopFrame(d); pngKeyIndex0Transparent(d);
+        }
+        const baseFolder = path.join(spriteDir, baseConst.replace('SPECIES_', '').toLowerCase());
+        const sz = p => { try { return fs.statSync(p).size; } catch { return 0; } };
+        let baseFront = path.join(baseFolder, 'male', 'front.png');
+        if (sz(baseFront) <= 100) baseFront = path.join(baseFolder, 'female', 'front.png');  // Wormadam etc.
+        const ldest = path.join(LARGE_OUT, `${id}.png`);
+        if (sz(baseFront) > 100 && sz(ldest) <= 100) {   // missing or a stale blank stub
+          fs.copyFileSync(baseFront, ldest); pngKeyIndex0Transparent(ldest);
+        }
+      } catch { /* sprite copy best-effort */ }
+    }
+  }
+
+  for (const [id, s] of Object.entries(SPECIES_OUT)) {
+    for (const e of (s.evos || [])) if (SPECIES_OUT[e.species] && !SPECIES_OUT[e.species].prevo) SPECIES_OUT[e.species].prevo = id;
+    if (s.baseSpecies && SPECIES_OUT[s.baseSpecies] && !SPECIES_OUT[s.baseSpecies].formes.includes(id))
+      SPECIES_OUT[s.baseSpecies].formes.push(id);
+  }
+
+  // Form-list curation (Corbin's audit, 2026-09-03). Three passes:
+  //   TIER 1 — hard delete, surfaced nowhere (list OR detail panel): aesthetic-only
+  //     variants — size (Large/Totem), noble (Lord), rarity re-skins (Antique/
+  //     Masterpiece), flower/colour palettes, LGPE partners, eggs, auto weather
+  //     Castform/Cherrim. Runs BEFORE the signature dedup so a deleted twin (e.g.
+  //     Electrode-Lord, a byte copy of Electrode-Hisui) can't evict the form we keep.
+  //   COSMETIC DEDUP — a form whose types + stats + abilities match another kept
+  //     entry of the same species (Vivillon patterns, Furfrou trims, Alcremie
+  //     sweets, Flabebe colours, Pikachu caps, Minior cores, Deerling seasons, ...).
+  //   TIER 2 — kept in the data (base species' detail panel will list them) but
+  //     flagged `hideFromList`: mechanically-distinct forms that still shouldn't
+  //     clog the main list — Therian / Origin / Crowned / Rider / Zen / transform
+  //     battle forms / gender-split mons / Ogerpon masks / Zygarde cells / ...
+  {
+    const T1_IDS = new Set([
+      'egg', 'badegg', 'pikachupartner', 'eeveepartner',
+      'raticatealolalarge', 'marowakalolalarge',
+      'castformsunny', 'castformrainy', 'castformsnowy', 'cherrimsunshine',
+      'rockruffowntempo', 'alcremielovesweet',
+    ]);
+    const T1_RE = /-(Large|Totem|Lord|Lady|Antique|Masterpiece|Own-Tempo|Sweet|East-Sea|West-Sea)$/i;
+    const T1_FLOWER_RE = /-(Red|Yellow|Orange|Blue|White|Eternal)-Flower$/i;
+
+    const T2_IDS = new Set([
+      'dialgaorigin', 'palkiaorigin',
+      'darmanitanzenmode', 'darmanitanzenmodegalarian',
+      'tornadustherian', 'thundurustherian', 'landorustherian', 'enamorustherian',
+      'meloettapirouette', 'greninjaash', 'greninjabattlebond',
+      'meowsticfemale', 'indeedeefemale', 'basclegionfemale', 'basculegionfemale',
+      'aegislashblade', 'wishiwashischool', 'miniorcorered',
+      'necrozmadawnwings', 'necrozmaduskmane', 'necrozmaultraduskmane',
+      'toxtricitylowkey', 'eiscuenoiceface',
+      'zaciancrowned', 'zamazentacrowned', 'eternatuseternamax',
+      'urshifurapidstrike', 'zarudedada', 'palafinhero',
+      'calyrexicerider', 'calyrexshadowrider', 'ursalunabloodmoon',
+      'revavroomcaph', 'dudunsparsthreesegment', 'dudunsparcethreesegment',
+      'gimmighoulroaming', 'terapagosstellar', 'terapagosterastal',
+    ]);
+    const T2_RE = /-(Therian|Origin|Crowned|Ice-Rider|Shadow-Rider|Eternamax|Zen-Mode|Blade|Pirouette|Ash|Battle-Bond|Bloodmoon|Stellar|Terastal|Low-Key|Hangry|Noice-Face|Gulping|Gorging|School|Meteor|Dada|Roaming|Three-Segment|Sunshine|Female)$/i;
+    // keep only the base entry for these multi-form lines (rest -> hidden, kept for the panel)
+    const HIDE_ALL_ALTS = ['ogerpon', 'zygarde', 'pumpkaboo', 'gourgeist', 'oricorio'];
+    const isHiddenAlt = id => HIDE_ALL_ALTS.some(b => id.startsWith(b) && id !== b);
+
+    const T1 = new Set(), T2 = new Set();
+    for (const [id, s] of Object.entries(SPECIES_OUT)) {
+      if (id === 'none') continue;
+      const nm = s.name || '';
+      if (id === 'egg' || id === 'badegg' || /gmax|gigantamax|filler/i.test(id) || /(-Gmax|Filler)/.test(nm)) { T1.add(id); continue; }
+      if (!s.baseSpecies) continue;   // never cull a base species
+      // multi-form lines we reduce to their base entry: keep every alt in the data
+      // (hidden) so the detail panel can show the whole set consistently.
+      if (isHiddenAlt(id)) { T2.add(id); continue; }
+      if (T1_IDS.has(id) || T1_RE.test(nm) || T1_FLOWER_RE.test(nm) || /totem/i.test(id) || /-Totem/.test(nm)) { T1.add(id); continue; }
+      if (T2_IDS.has(id) || T2_RE.test(nm)) T2.add(id);
+    }
+    for (const id of T1) delete SPECIES_OUT[id];
+
+    const sig = s => JSON.stringify([[...(s.types || [])].sort(), s.baseStats,
+      [...(s.abilities || [])].sort(), s.hiddenAbility || '']);
+    const byBase = {};
+    for (const [id, s] of Object.entries(SPECIES_OUT)) {
+      if (id === 'none') continue;
+      const baseId = (s.baseSpecies && SPECIES_OUT[s.baseSpecies]) ? s.baseSpecies : id;
+      (byBase[baseId] ??= []).push(id);
+    }
+    const cosmetic = new Set();
+    for (const [baseId, ids] of Object.entries(byBase)) {
+      if (ids.length < 2) continue;
+      ids.sort((a, b) => (a === baseId ? -1 : b === baseId ? 1 : a.length - b.length || a.localeCompare(b)));
+      const seen = new Set();
+      for (const id of ids) { const k = sig(SPECIES_OUT[id]); if (seen.has(k)) cosmetic.add(id); else seen.add(k); }
+    }
+    for (const id of cosmetic) delete SPECIES_OUT[id];
+
+    for (const id of T2) if (SPECIES_OUT[id]) SPECIES_OUT[id].hideFromList = 1;
+
+    const gone = new Set([...T1, ...cosmetic]);   // Tier 2 ids stay linked for the detail panel
+    for (const s of Object.values(SPECIES_OUT)) {
+      if (s.formes) s.formes = s.formes.filter(f => !gone.has(f));
+      if (s.evos) s.evos = s.evos.filter(e => !gone.has(e.species));
+      if (gone.has(s.prevo)) s.prevo = '';
+    }
+    console.log(`dex: deleted ${T1.size} aesthetic + ${cosmetic.size} cosmetic-dup forms; hid ${[...T2].filter(id => SPECIES_OUT[id]).length} battle/alt forms from the list`);
+  }
+
+  // forms carry a form-slot index (1175+) or 0 instead of a national dex number -> inherit
+  // the base species' number + generation so list sort / gen grouping behaves.
+  for (const [id, s] of Object.entries(SPECIES_OUT)) {
+    if (id === 'none' || (s.num && s.num <= 1075)) continue;
+    let base = (s.baseSpecies && SPECIES_OUT[s.baseSpecies]) ||
+      SPECIES_OUT[dexId(s.name.split('-')[0])] ||
+      (s.prevo && SPECIES_OUT[s.prevo]);
+    if (base && base.num && base.num <= 1075) { s.num = base.num; s.gen = base.gen; }
+  }
+  writeDexGlobal('species.js', 'SPECIES', SPECIES_OUT);
+  if (nameMismatch.length) console.log(`  ${nameMismatch.length} species names look truncated/typo'd in Species.c (10-char cap) — add to SPECIES_NAME_OVERRIDES:\n   ` + nameMismatch.slice(0, 30).join('\n   '));
+
+  /* ---- availability.js ---- (from import/electrum/available_mons.txt; propagated over evo families) */
+  {
+    const parent = {};
+    const find = x => parent[x] === undefined ? (parent[x] = x) : (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    const union = (a, b) => {
+      if (!a || !b || !SPECIES_OUT[a] || !SPECIES_OUT[b]) return;
+      const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb;
+    };
+    for (const [id, s] of Object.entries(SPECIES_OUT)) {
+      if (id === 'none') continue;
+      find(id);
+      // Propagate availability only along real evolution edges (prevo/evos), so an
+      // "add the whole family" entry like Shuppet also covers Banette. Do NOT union
+      // on baseSpecies: a regional form / Mega is available only when that exact
+      // form is named in available_mons.txt (Alolan Sandshrew present != Kanto
+      // Sandshrew present; Latias present != Latias-Mega present).
+      if (s.prevo) union(id, s.prevo);
+      for (const e of (s.evos || [])) union(id, e.species);
+    }
+    const idx = {};
+    for (const [id, s] of Object.entries(SPECIES_OUT)) {
+      if (id === 'none') continue;
+      idx[id] = id;
+      const bare = dexId(s.name.replace(/-.*/, ''));   // "Basculin-Blue-Striped" -> "basculin"
+      if (bare && !idx[bare]) idx[bare] = id;
+      if (s.baseSpecies && !idx[s.baseSpecies]) idx[s.baseSpecies] = id;
+    }
+    const allIds = Object.keys(SPECIES_OUT).filter(x => x !== 'none');
+    const lev = (a, b) => {
+      const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9;
+      const d = Array.from({length: n + 1}, (_, i) => i);
+      for (let i = 1; i <= m; i++) {
+        let prev = d[0]; d[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const t = d[j];
+          d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = t;
+        }
+      }
+      return d[n];
+    };
+    const REG = {alolan: 'Alola', galarian: 'Galar', hisuian: 'Hisui', paldean: 'Paldea'};
+    const fuzzyLog = [];
+    const resolveAvail = raw => {
+      let n = String(raw).split(/[([]|<-/)[0].trim();
+      if (!n || n[0] === '#') return null;
+      const tries = [n];
+      let m = n.match(/^mega\s+(.+?)(?:\s+([xy]))?$/i);
+      if (m) tries.push(m[1] + '-Mega' + (m[2] ? '-' + m[2].toUpperCase() : ''), m[1]);
+      m = n.match(/^(alolan|galarian|hisuian|paldean)\s+(.+)$/i);
+      if (m) tries.push(m[2] + '-' + REG[m[1].toLowerCase()], m[2]);
+      tries.push(n.replace(/\s+(form(?:e)?|style|mode)\s*$/i, '').replace(/\s+(incarnate|therian|single strike|rapid strike|two-segment|three-segment|red-striped|blue-striped|white-striped|amped|low key|midday|midnight|dusk|shield|blade|zen|origin|altered)\s*$/i, '').trim());
+      tries.push(n.split(/\s+/)[0]);
+      for (const t of tries) { const id = idx[dexId(t)]; if (id) return id; }
+      // last resort: edit-distance <= 2 against a species id (covers ROM name typos, e.g. Flechinder)
+      const q = dexId(n);
+      let best = null, bd = 3;
+      for (const cand of allIds) { const d = lev(q, cand); if (d < bd) { bd = d; best = cand; } }
+      if (best) { fuzzyLog.push(`${n} ~= ${best}`); return best; }
+      return null;
+    };
+    const txtPath = path.join(HERE, 'available_mons.txt');
+    const roots = new Set(); const unresolved = [];
+    if (fs.existsSync(txtPath)) {
+      for (const line of fs.readFileSync(txtPath, 'utf8').split('\n')) {
+        if (!line.trim() || line.trim()[0] === '#') continue;
+        const id = resolveAvail(line);
+        if (id) roots.add(find(id)); else unresolved.push(line.trim());
+      }
+    }
+    const AVAIL = {};
+    for (const id of Object.keys(SPECIES_OUT)) if (id !== 'none' && roots.has(find(id))) AVAIL[id] = 1;
+    writeDexGlobal('availability.js', 'DEX_AVAILABLE', AVAIL);
+    console.log(`dex availability: ${Object.keys(AVAIL).length} available` +
+      (unresolved.length ? `  (${unresolved.length} unresolved: ${unresolved.slice(0, 12).join(' | ')}${unresolved.length > 12 ? ' ...' : ''})` : ''));
+    if (fuzzyLog.length) console.log(`  fuzzy-matched (likely ROM name typos): ${fuzzyLog.slice(0, 20).join(', ')}`);
+  }
+
+  /* ---- moves.js ---- */
+  const FLAG_NAME = {FLAG_CONTACT: 'Contact', FLAG_PROTECT: 'Protect', FLAG_MIRROR_MOVE: 'MirrorMove',
+    FLAG_MAGIC_COAT: 'MagicCoat', FLAG_SNATCH: 'Snatch'};
+  const RANGE_TGT = [
+    ['RANGE_ADJACENT_OPPONENTS', 'allAdjacentFoes'], ['RANGE_ALL_ADJACENT', 'allAdjacent'],
+    ['RANGE_RANDOM_OPPONENT', 'randomNormal'], ['RANGE_OPPONENT_SIDE', 'foeSide'],
+    ['RANGE_SINGLE_TARGET_USER_SIDE', 'allySide'], ['RANGE_USER_SIDE', 'allySide'],
+    ['RANGE_ALLY', 'adjacentAlly'], ['RANGE_FIELD', 'all'], ['RANGE_USER', 'self'],
+  ];
+  const tmByMove = {};
+  {
+    const it = readMaybe('src/item.c'); const s = it.indexOf('sMachineMoves[]');
+    if (s >= 0) {
+      const seg = it.slice(s, it.indexOf('};', s));
+      for (const m of seg.matchAll(/(MOVE_[A-Z0-9_]+)\s*,\s*\/\/\s*(?:TM|HM)0*(\d+)/g)) tmByMove[m[1]] = +m[2];
+    }
+  }
+  // Gen 7 Z-moves — the 18 generic type-Z pairs all end _PHYSICAL/_SPECIAL (verified
+  // nothing else does), plus the 17 signature Z-moves by const. Filtered out of the dex
+  // moves list along with Dynamax "Max" moves (MOVE_MAX_*, but NOT MOVE_DYNAMAX_CANNON)
+  // and Gigantamax "G-Max" moves (MOVE_G_MAX_*).
+  const Z_MOVE_KEYS = new Set([
+    'MOVE_CATASTROPIKA', 'MOVE_SINISTER_ARROW_RAID', 'MOVE_MALICIOUS_MOONSAULT', 'MOVE_OCEANIC_OPERETTA',
+    'MOVE_GUARDIAN_OF_ALOLA', 'MOVE_SOUL_STEALING_7_STAR_STRIKE', 'MOVE_STOKED_SPARKSURFER', 'MOVE_PULVERIZING_PANCAKE',
+    'MOVE_EXTREME_EVOBOOST', 'MOVE_GENESIS_SUPERNOVA', 'MOVE_10_000_000_VOLT_THUNDERBOLT', 'MOVE_LIGHT_THAT_BURNS_THE_SKY',
+    'MOVE_SEARING_SUNRAZE_SMASH', 'MOVE_MENACING_MOONRAZE_MAELSTROM', 'MOVE_LETS_SNUGGLE_FOREVER',
+    'MOVE_SPLINTERED_STORMSHARDS', 'MOVE_CLANGOROUS_SOULBLAZE',
+  ]);
+  const isZMaxGMax = k =>
+    /_(PHYSICAL|SPECIAL)$/.test(k) || /^MOVE_MAX_/.test(k) || /^MOVE_G_MAX_/.test(k) || Z_MOVE_KEYS.has(k);
+
+  const MOVES_OUT = {};
+  let zMaxSkipped = 0;
+  for (const {key, body} of entries(read('data/Moves.c'), 'MOVE_')) {
+    if (key === 'MOVE_NONE') continue;
+    if (isZMaxGMax(key)) { zMaxSkipped++; continue; }
+    const name = scalar(braceField(body, 'names') ?? '', 'name');
+    const d = braceField(body, 'data') ?? '', b = braceField(body, 'battle') ?? '';
+    if (!name || !d) continue;
+    const type = (TYPE[(scalar(d, 'type') || '').trim()] || '???').toLowerCase();
+    const category = (SPLIT[(scalar(d, 'split') || '').trim()] || 'Status').toLowerCase();
+    const flags = scalar(b, 'flags') || '';
+    const tgtSym = scalar(b, 'target') || '';
+    let tgt = 'normal';
+    for (const [k, v] of RANGE_TGT) if (tgtSym.includes(k)) { tgt = v; break; }
+    const id = toID(name);
+    MOVES_OUT[id] = {
+      num: mvNum[key] || 0, id, name, shortName: name, calcName: name, type, category,
+      basePower: +scalar(d, 'power') || 0, accuracy: +scalar(d, 'accuracy') || 0, pp: +scalar(d, 'pp') || 0,
+      secondaryChance: +scalar(d, 'effectChance') || 0, priority: +scalar(b, 'priority') || 0, target: tgt,
+      effect: (scalar(body, 'description') || '').replace(/\\+n/g, ' ').replace(/\s+/g, ' ').trim() || 'No additional effect.',
+      hits: 1, flags: Object.keys(FLAG_NAME).filter(f => flags.includes(f)).map(f => FLAG_NAME[f]),
+      machine: tmByMove[key] || 0, tutor: '', price: [], available: true,
+    };
+  }
+  writeDexGlobal('moves.js', 'MOVES', MOVES_OUT);
+  console.log(`dex moves: ${Object.keys(MOVES_OUT).length} kept, ${zMaxSkipped} Z / Max / G-Max skipped`);
+
+  /* ---- abilities.js ---- */
+  const abDesc = textBank(722).map(s => s.replace(/\r/g, '').replace(/\\+n/g, ' ').trim());
+  // Dex-only description rewrites, keyed by ability index (Corbin, 2026-09-03). The
+  // in-game data/text/722.txt is deliberately terse (2-line DS box); these are the
+  // fuller versions for the site. Two groups:
+  //   (a) effect fixes — the ROM text still describes the pre-Electrum behaviour;
+  //   (b) explicit numbers for boosts the vanilla text leaves vague.
+  // 722.txt was updated for group (a) only (short form); group (b) lives here alone.
+  const ABILITY_DESC_OVERRIDES = {
+    // (a) effect fixes
+    35:  "On entering battle, lowers the foe’s Sp. Atk stat.",
+    40:  "Prevents frostbite and blocks critical hits.",
+    56:  "Deals 25% more damage to opposite-gender foes, 25% less to same-gender foes.",
+    102: "Prevents status in sunny weather and blocks critical hits.",
+    204: "Its sound-based moves become Water-type and gain 20% power.",
+    312: "Normal-type moves become Dragon-type and gain 20% power.",
+    313: "Immune to Ground-type moves. Raises its highest stat when it knocks out a Pokémon.",
+    315: "This Pokémon always battles as if sunlight is active.",
+    316: "Powers up the Pokémon’s Fire-type moves by 50%.",
+    319: "Powers up the Pokémon’s Ice-type moves by 50% in snow.",
+    // (b) explicit boost figures
+    3:   "Raises Speed by one stage at the end of each turn.",
+    14:  "Boosts the Pokémon’s move accuracy by 30%.",
+    18:  "Hit by a Fire move, it takes no damage and its Fire-type moves gain 50% power.",
+    32:  "Doubles the chance of a move’s added effect.",
+    33:  "Doubles the Pokémon’s Speed in rain.",
+    34:  "Doubles the Pokémon’s Speed in sun.",
+    37:  "Doubles the Pokémon’s Attack stat.",
+    47:  "Halves damage taken from Fire- and Ice-type moves.",
+    55:  "Raises Attack by 50%, but cuts physical accuracy to 80%.",
+    62:  "Boosts Attack by 50% if the Pokémon has a status problem.",
+    63:  "Boosts Defense by 50% if the Pokémon has a status problem.",
+    65:  "Powers up Grass-type moves by 50% at 1/3 HP or less.",
+    66:  "Powers up Fire-type moves by 50% at 1/3 HP or less.",
+    67:  "Powers up Water-type moves by 50% at 1/3 HP or less.",
+    68:  "Powers up Bug-type moves by 50% at 1/3 HP or less.",
+    74:  "Doubles the Pokémon’s Attack stat.",
+    79:  "Deals 25% more to same-gender foes, 25% less to opposite-gender foes.",
+    85:  "Halves damage taken from Fire-type moves and burns.",
+    89:  "Boosts the power of punching moves by 20%.",
+    91:  "Same-type attack bonus becomes 2x instead of 1.5x.",
+    94:  "In sun, boosts Sp. Atk by 50% but loses 1/8 max HP per turn.",
+    95:  "Boosts Speed by 50% if the Pokémon has a status problem.",
+    97:  "Critical hits deal 2.25x damage instead of 1.5x.",
+    101: "Boosts moves of 60 base power or less by 50%.",
+    110: "Doubles the damage of “not very effective” moves.",
+    111: "Reduces supereffective damage taken by 25%.",
+    116: "Reduces supereffective damage taken by 25%.",
+    120: "Boosts moves that have recoil by 20%.",
+    122: "In sun, raises the party’s Attack and Sp. Def by 50%.",
+    125: "Drops added effects to raise move damage by 30%.",
+    129: "Halves Attack and Sp. Atk when HP is half or less.",
+    132: "Reduces damage taken by allies by 25%.",
+    136: "Halves damage taken while HP is full.",
+    137: "Boosts physical moves by 50% while poisoned.",
+    138: "Boosts special moves by 50% while burned.",
+    146: "Doubles the Pokémon’s Speed in a sandstorm.",
+    148: "Boosts move power by 30% when the Pokémon moves last.",
+    159: "In a sandstorm, boosts Rock-, Ground- and Steel-type moves by 30%.",
+    173: "Boosts the power of biting moves by 50%.",
+    174: "Normal-type moves become Ice-type and gain 20% power.",
+    178: "Boosts aura and pulse moves by 50%.",
+    179: "Boosts Defense by 50% on Grassy Terrain.",
+    181: "Boosts contact moves by 30%.",
+    182: "Normal-type moves become Fairy-type and gain 20% power.",
+    184: "Normal-type moves become Flying-type and gain 20% power.",
+    186: "Boosts every Pokémon’s Dark-type moves by 33%.",
+    187: "Boosts every Pokémon’s Fairy-type moves by 33%.",
+    200: "Boosts the Pokémon’s Steel-type moves by 50%.",
+    202: "Doubles the Pokémon’s Speed in snow.",
+    206: "Normal-type moves become Electric-type and gain 20% power.",
+    217: "Boosts allies’ special moves by 30%.",
+    218: "Halves contact damage, but doubles Fire-type damage taken.",
+    231: "Halves damage taken while HP is full.",
+    232: "Reduces supereffective damage taken by 25%.",
+    233: "Boosts supereffective moves by 25%.",
+    244: "Own sound moves gain 30%; sound moves taken are halved.",
+    249: "Boosts the moves of nearby allies by 30%.",
+    252: "Boosts allies’ Steel-type moves by 50%.",
+    255: "Boosts Attack by 50%, but locks in the first move used.",
+    262: "Boosts the Pokémon’s Electric-type moves by 30%.",
+    263: "Boosts the Pokémon’s Dragon-type moves by 50%.",
+    272: "Blocks status. Takes 33% less damage from Ghost-type moves.",
+    276: "Boosts the Pokémon’s Rock-type moves by 50%.",
+    281: "In sun or with Booster Energy, boosts its best stat by 30% (Speed by 50%).",
+    282: "On Electric Terrain or with Booster Energy, boosts its best stat by 30% (Speed by 50%).",
+    288: "Summons sun on entry. Raises Attack by 33% in sun.",
+    289: "Sets Electric Terrain on entry. Raises Sp. Atk by 33% on it.",
+    292: "Boosts the power of slicing moves by 50%.",
+  };
+  const ABIL_OUT = {};
+  for (const [c, num] of Object.entries(abNum)) {
+    const nm = abilityName(c);
+    if (!nm) continue;
+    const id = toID(nm);
+    if (id in ABIL_OUT) continue;
+    ABIL_OUT[id] = {num, id, name: nm, calcName: nm, desc: {battle: ABILITY_DESC_OVERRIDES[num] || abDesc[num] || '', overworld: ''}};
+  }
+  writeDexGlobal('abilities.js', 'ABILITIES', ABIL_OUT);
+
+  /* ---- items.js (names only; feeds evo-method / held-item links) ---- */
+  const ITEMS_OUT = {};
+  for (const nm of Object.values(itemName)) {
+    const id = toID(nm);
+    if (!id || id in ITEMS_OUT) continue;
+    ITEMS_OUT[id] = {num: 0, id, name: nm, calcName: nm, desc: '', search: true};
+  }
+  // Tag each TM/HM pseudo-item with the move it teaches so the item panel shows it and
+  // the move panel's "Machine:" line + species learnset TM rows resolve to a real entry.
+  {
+    const moveByMachine = {};
+    for (const m of Object.values(MOVES_OUT)) if (m.machine) moveByMachine[m.machine] = m.id;
+    for (const [id, it] of Object.entries(ITEMS_OUT)) {
+      const mm = /^tm0*(\d+)$/.exec(id) || /^hm0*(\d+)$/.exec(id);
+      if (!mm) continue;
+      const n = id[0] === 'h' ? -(+mm[1]) : +mm[1];
+      const mv = moveByMachine[n];
+      if (mv && MOVES_OUT[mv]) { it.move = mv; it.name = `${it.name} (${MOVES_OUT[mv].name})`; it.calcName = it.name; }
+    }
+  }
+  writeDexGlobal('items.js', 'ITEMS', ITEMS_OUT);
+
+  /* ---- encounter_methods.js ---- */
+  writeDexGlobal('encounter_methods.js', 'ENCOUNTER_METHODS', {
+    grass: {id: 'grass', name: 'Grass'}, cave: {id: 'cave', name: 'Cave'},
+    surf: {id: 'surf', name: 'Surfing'}, superrod: {id: 'superrod', name: 'Super Rod'},
+    oldrod: {id: 'oldrod', name: 'Old Rod'}, goodrod: {id: 'goodrod', name: 'Good Rod'},
+    rocksmash: {id: 'rocksmash', name: 'Rock Smash'},
+    headbutt: {id: 'headbutt', name: 'Headbutt Tree'},
+    headbuttrare: {id: 'headbuttrare', name: 'Headbutt Tree (Rare)'},
+    gift: {id: 'gift', name: 'Gift'}, trade: {id: 'trade', name: 'Trade'}, egg: {id: 'egg', name: 'Egg'},
+    fossil: {id: 'fossil', name: 'Fossil'}, special: {id: 'special', name: 'Special'},
+    swarm: {id: 'swarm', name: 'Swarm'},
+  });
+
+  /* ---- locations.js ---- */
+  const resolveSpecies = tok => {
+    const m = String(tok).match(/MON_WITH_FORM\(\s*(SPECIES_[A-Z0-9_]+)\s*,\s*(\d+)\s*\)/);
+    if (m) {
+      const fc = (FORM_BY_BASE_AND_INDEX[m[1]] || [])[+m[2] - 1];
+      return (fc && SPECIES_CONST_TO_CALCKEY[fc]) || SPECIES_CONST_TO_NAME[m[1]] || null;
+    }
+    return SPECIES_CONST_TO_CALCKEY[tok] || SPECIES_CONST_TO_NAME[tok] || null;
+  };
+  // split on top-level commas only (keeps `MON_WITH_FORM(SPECIES_X, 1)` intact)
+  const splitTop = s => {
+    const out = []; let depth = 0, cur = '';
+    for (const ch of String(s || '').replace(/\/\/[^\n]*/g, '')) {
+      if (ch === '(' || ch === '{') depth++;
+      else if (ch === ')' || ch === '}') depth--;
+      if (ch === ',' && depth === 0) { if (cur.trim()) out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  };
+  // calc name -> dex species id, remapping a deleted cosmetic form (Flabébé-Blue-Flower,
+  // ...) to its base species; returns '' if nothing in the curated dex matches.
+  const encSid = nm => {
+    let sid = dexId(nm);   // dexId (not toID) so Nidoran ♀/♂ match the dex species keys
+    if (!SPECIES_OUT[sid]) sid = dexId(String(nm).split('-')[0]);
+    return SPECIES_OUT[sid] ? sid : '';
+  };
+  const addEnc = (arr, tok, chance, min, max, method) => {
+    if (tok === 'SPECIES_NONE') return;
+    const nm = resolveSpecies(tok);
+    if (!nm) return;
+    const sid = encSid(nm);
+    if (!sid) return;
+    const ex = arr.find(e => e.species === sid && e.method === method);
+    if (ex) { ex.chance += chance; ex.minLevel = Math.min(ex.minLevel, min); ex.maxLevel = Math.max(ex.maxLevel, max); }
+    else arr.push({species: sid, chance, minLevel: min, maxLevel: max, method});
+  };
+  // "{ min, max, species }" slots (surf / rock smash / rod)
+  const slotMMS = inner => [...String(inner || '').matchAll(
+    /\{\s*(\d+)\s*,\s*(\d+)\s*,\s*((?:MON_WITH_FORM\([^)]*\)|SPECIES_[A-Z0-9_]+))\s*\}/g)]
+    .map(m => ({min: +m[1], max: +m[2], species: m[3].trim()}));
+  // "{ species, min, max }" slots (headbutt)
+  const slotSMM = inner => [...String(inner || '').matchAll(
+    /\{\s*((?:MON_WITH_FORM\([^)]*\)|SPECIES_[A-Z0-9_]+))\s*,\s*(\d+)\s*,\s*(\d+)\s*\}/g)]
+    .map(m => ({species: m[1].trim(), min: +m[2], max: +m[3]}));
+
+  const encAreaName = sym => {
+    let s = sym.replace(/^ENCDATA_/, '').replace(/^[A-Za-z]?\d+[A-Za-z]*\d*_/, '');
+    s = s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    s = s.replace(/\bB(\d+)f\b/gi, 'B$1F').replace(/\b(\d+)f\b/gi, '$1F').replace(/\bRf\b/g, 'RF');
+    return LOCATION_NAME_OVERRIDES[sym] || s;
+  };
+  const hbFieldName = f => {
+    let m = f.match(/^route(\d+)$/);
+    if (m) return `Route ${m[1]}`;
+    let s = f.replace(/([a-z])([A-Z0-9])/g, '$1 $2').replace(/(\d)([A-Za-z])/g, '$1 $2')
+      .replace(/\b\w/g, c => c.toUpperCase())
+      .replace(/\bB (\d+) F\b/g, 'B$1F').replace(/\b(\d+) F\b/g, '$1F');
+    return HB_LOCATION_OVERRIDES[f] || s;
+  };
+
+  const LOC_OUT = {};
+  // `order` = creation sequence. data/Encounters.c is written in in-game area order, which is
+  // essentially the campaign progression (New Bark -> Route 29 -> Cherrygrove -> ...), so the
+  // Locations list defaults to that. Headbutt-only spots (added after the encounter loop)
+  // sort to the end. A future hand-curated order list could remap this.
+  let locSeq = 0;
+  const getLoc = (id, name) => (LOC_OUT[id] ||= {id, name, order: locSeq++, coords: [], sublocations: [], desc: '', search: true, encounters: []});
+  let tdWarn = 0;
+
+  for (const {key, body} of entries(read('data/Encounters.c'), 'ENCDATA_')) {
+    const rWalk = +scalar(body, 'rateWalk') || 0, rSurf = +scalar(body, 'rateSurf') || 0;
+    const rRS = +scalar(body, 'rateRockSmash') || 0, rSR = +scalar(body, 'rateSuperRod') || 0;
+    if (!(rWalk || rSurf || rRS || rSR)) continue;
+    const encs = [];
+    if (rWalk) {
+      const land = braceField(body, 'landSlots') ?? '';
+      const levels = splitTop(braceField(land, 'levels')).map(Number);
+      const day = splitTop(braceField(land, 'speciesDay'));
+      const mor = JSON.stringify(splitTop(braceField(land, 'speciesMorning')));
+      const nig = JSON.stringify(splitTop(braceField(land, 'speciesNight')));
+      if (mor !== JSON.stringify(day) || nig !== JSON.stringify(day)) tdWarn++;
+      for (let i = 0; i < 12; i++) if (day[i] && day[i] !== 'SPECIES_NONE')
+        addEnc(encs, day[i], LAND_RATES[i], levels[i] || 0, levels[i] || 0, 'grass');
+    }
+    if (rSurf) slotMMS(braceField(body, 'surfSlots')).forEach((s, i) => addEnc(encs, s.species, SURF_RATES[i], s.min, s.max, 'surf'));
+    if (rRS) slotMMS(braceField(body, 'rockSmashSlots')).forEach((s, i) => addEnc(encs, s.species, RS_RATES[i], s.min, s.max, 'rocksmash'));
+    if (rSR) slotMMS(braceField(body, 'superRodSlots')).forEach((s, i) => addEnc(encs, s.species, ROD_RATES[i], s.min, s.max, 'superrod'));
+    if (!encs.length) continue;
+    const name = encAreaName(key);
+    getLoc(toID(name), name).encounters.push(...encs);
+  }
+
+  // Headbutt: one `HeadbuttArchiveData __data = { .field = { ... }, ... }`.
+  {
+    const hb = readMaybe('data/Headbutt.c');
+    const META = new Set(['everywhere', 'nothing', 'unionRoom', 'ug', 'direct2', 'direct4']);
+    const di = hb.indexOf('__data =');
+    if (di >= 0) {
+      const open = hb.indexOf('{', di);
+      let depth = 1, j = open + 1;
+      for (; j < hb.length && depth; j++) { if (hb[j] === '{') depth++; else if (hb[j] === '}') depth--; }
+      const dataBody = hb.slice(open + 1, j - 1);
+      const re = /\.(\w+)\s*=\s*\{/g;
+      let m;
+      while ((m = re.exec(dataBody))) {
+        const field = m[1];
+        let d2 = 1, k = re.lastIndex;
+        for (; k < dataBody.length && d2; k++) { if (dataBody[k] === '{') d2++; else if (dataBody[k] === '}') d2--; }
+        const fb = dataBody.slice(re.lastIndex, k - 1);
+        re.lastIndex = k;
+        if (META.has(field)) continue;
+        const normal = slotSMM(braceField(fb, 'normalSlots'));
+        const special = slotSMM(braceField(fb, 'specialSlots'));
+        if (!normal.some(s => s.species !== 'SPECIES_NONE') && !special.some(s => s.species !== 'SPECIES_NONE')) continue;
+        const name = hbFieldName(field);
+        const loc = getLoc(toID(name), name);
+        // normalSlots holds 12 entries but the slot roll only returns 0-5; the 6-11 half is a
+        // parallel set the (un-decompiled) overlay switches on. Use 0-5, then append any 6-11
+        // species not already present so genuinely-different variants still show.
+        normal.slice(0, 6).forEach((s, i) => addEnc(loc.encounters, s.species, HB_RATES[i], s.min, s.max, 'headbutt'));
+        normal.slice(6, 12).forEach((s) => {
+          if (s.species === 'SPECIES_NONE') return;
+          const rnm = resolveSpecies(s.species);
+          const sid = rnm && encSid(rnm);
+          const ex = sid && loc.encounters.find(e => e.species === sid && e.method === 'headbutt');
+          if (ex) { ex.minLevel = Math.min(ex.minLevel, s.min); ex.maxLevel = Math.max(ex.maxLevel, s.max); }
+          else addEnc(loc.encounters, s.species, 0, s.min, s.max, 'headbutt');
+        });
+        special.forEach((s, i) => addEnc(loc.encounters, s.species, HB_RATES[i] || 1, s.min, s.max, 'headbuttrare'));
+      }
+    }
+  }
+  writeDexGlobal('locations.js', 'LOCATIONS', LOC_OUT);
+
+  console.log(`dex: ${Object.keys(SPECIES_OUT).length - 1} species, ${Object.keys(MOVES_OUT).length} moves, ` +
+    `${Object.keys(ABIL_OUT).length} abilities, ${Object.keys(ITEMS_OUT).length} items, ${Object.keys(LOC_OUT).length} locations` +
+    (tdWarn ? `  (${tdWarn} areas have time-of-day-varying land slots; used Day)` : ''));
+}
+
 /* --------------------------------- io ---------------------------------- */
 
 // Emit browser-global .js under src/js/data/ :  const NAME = { ...one key per line... };
@@ -1135,6 +2093,56 @@ function writeTs(file, name, obj, typeAnn, typeImport) {
 
 /* --------------------------------- main -------------------------------- */
 
+// Hand-made sprites that the hg-engine dump can't provide (gen 1-4 battle formes with no
+// Species.c row, etc.). Mirror src/img/dex/ under import/electrum/sprite_overrides/ and
+// they get copied last, winning over anything the extractor generated.
+function applySpriteOverrides() {
+  const root = path.resolve(HERE, 'sprite_overrides');
+  if (!fs.existsSync(root)) return;
+  const dst = path.resolve(HERE, '../../src/img/dex');
+  let n = 0;
+  const walk = rel => {
+    for (const e of fs.readdirSync(path.join(root, rel), {withFileTypes: true})) {
+      const r = path.join(rel, e.name);
+      if (e.isDirectory()) { walk(r); continue; }
+      const to = path.join(dst, r);
+      fs.mkdirSync(path.dirname(to), {recursive: true});
+      fs.copyFileSync(path.join(root, r), to);
+      n++;
+    }
+  };
+  walk('');
+  console.log(`sprite overrides: ${n} files copied over src/img/dex/`);
+}
+
+// NARC a/0/9/0 -> src/js/data/dex/sprite_anim.js  (per-animId transform bytecode; the
+// browser VM in src/js/dex-sprite-vm.js runs SPRITE_ANIM_PROGRAMS[species.animId]).
+function extractSpriteAnimPrograms() {
+  const candidates = [path.join(SRC, 'base', 'root', 'a', '0', '9', '0'),
+    path.resolve(HERE, 'anim', 'a_0_9_0.narc')];
+  const file = candidates.find(f => fs.existsSync(f));
+  if (!file) { console.log('sprite anim: a/0/9/0 not found - skipped'); return; }
+  const d = fs.readFileSync(file);
+  if (d.toString('ascii', 0, 4) !== 'NARC' || d.toString('ascii', 0x10, 0x14) !== 'BTAF') {
+    console.log('sprite anim: not a NARC - skipped'); return;
+  }
+  const btafSize = d.readUInt32LE(0x14), count = d.readUInt32LE(0x18);
+  const fat = [];
+  for (let i = 0, o = 0x1c; i < count; i++, o += 8) fat.push([d.readUInt32LE(o), d.readUInt32LE(o + 4)]);
+  const btnfOff = 0x10 + btafSize, btnfSize = d.readUInt32LE(btnfOff + 4);
+  const data0 = btnfOff + btnfSize + 8;   // past GMIF header
+  const progs = fat.map(([s, e]) => {
+    const words = [];
+    for (let i = s; i + 4 <= e; i += 4) words.push(d.readUInt32LE(data0 + i));
+    return words;
+  });
+  fs.mkdirSync(DEX_OUT, {recursive: true});
+  fs.writeFileSync(path.join(DEX_OUT, 'sprite_anim.js'),
+    `/* GENERATED by import/electrum/extract.mjs - do not edit by hand. */\n` +
+    `const SPRITE_ANIM_PROGRAMS = ${JSON.stringify(progs)};\n`);
+  console.log(`sprite anim: ${progs.length} programs -> src/js/data/dex/sprite_anim.js  (from ${path.basename(file)})`);
+}
+
 extractSpecies();
 extractMoves();
 extractAbilities();
@@ -1143,4 +2151,7 @@ extractTrainers();
 extractSprites();
 extractItemSprites();
 extractSaveMaps();
+extractDex();
+extractSpriteAnimPrograms();
+applySpriteOverrides();
 console.log(`Wrote to ${CALC_DATA_OUT}  and  ${UI_DATA_OUT}`);

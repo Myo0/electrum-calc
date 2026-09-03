@@ -1,141 +1,104 @@
-.search {
-    width: 310px;
-    height: 800px;
-    float: left;
-    text-align: center;
+/* ===== Pokedex list — adapts the vendored PS utilichart.css to our layout ===== */
+/* utilichart.css (loaded first) owns .utilichart/.result/.col/.sortrow/.sortcol +
+   all column widths. Light values here; dark overrides in dark-theme.css. */
 
-    .dex-searchbar {
-        width: 290px;
-        height: 30px;
-        border: 1px solid #AAAAAA;
-        border-radius: 5px;
-        padding-left: 10px;
-        margin-top: 5px;
-    }
-
-    .results {
-        overflow-y: scroll;
-        height: 712px;
-        margin-top: 0px;
-        padding: 3px;
-        list-style: none;
-        user-select: none;
-
-        li {
-            display: flex;
-            height: 30px;
-            border: 1px solid #929292;
-            border-radius: 5px;
-            margin-top: 2px;
-            margin-bottom: 2px;
-            color: var(--text);
-            text-align: left;
-        }
-        .hover {
-            background-color: var(--button-hover);
-            outline: 1px solid #929292;
-        }
-        .selected {
-            background-color: var(--button-selected);
-        }
-        .species {
-            .icon {
-                width: 32px;
-                padding-left: 5px;
-
-                img {
-                    transform: translate(0px, -4px);
-                }
-            }
-            .name {
-                width: 125px;
-                padding-top: 6px;
-                padding-left: 5px;
-            }
-            .types {
-                width: 64px;
-
-                img {
-                    transform: translate(0px, 6px);
-                }
-            }
-        }
-        .move {
-            .name {
-                width: 115px;
-                padding-top: 6px;
-                padding-left: 5px;
-            }
-            .type, .category {
-                width: 32px;
-
-                img {
-                    transform: translate(0px, 6px);
-                }
-            }
-            .basePower {
-                width: 22px;
-                padding-top: 8px;
-                padding-left: 4px;
-                font-size: 8pt;
-                text-align: center;
-            }
-            .accuracy {
-                width: 34px;
-                padding-top: 8px;
-                padding-left: 4px;
-                font-size: 8pt;
-                text-align: center;
-            }
-            .powerPoints {
-                width: 22px;
-                padding-top: 2px;
-                padding-left: 4px;
-                font-size: 8pt;
-                text-align: center;
-            }
-        }
-        .item {
-            .icon {
-                width: 32px;
-                padding-left: 5px;
-
-                img {
-                    transform: translate(0px, 3px);
-                }
-            }
-            .name {
-                padding-top: 6px;
-            }
-        }
-        .ability, .location {
-            .name {
-                padding-top: 6px;
-                padding-left: 5px;
-            }
-        }
-        .location.dupe {
-            background-color: rgba(255, 0, 0, 0.144);
-        }
-        .nature {
-            .name {
-                width: 120px;
-                padding-top: 6px;
-                padding-left: 5px;
-            }
-            .desc {
-                padding-top: 8px;
-                font-size: 8pt;
-            }
-        }
-    }
+.dex-panel-wrapper {
+    max-width: 1000px;
+    margin: 0 auto;
+    font-family: Verdana, Geneva, Tahoma, sans-serif;
 }
+.dex-list-view { max-width: 672px; margin: 0 auto; text-align: center; }
+.dex-list-view.hide { display: none; }
 
+.dex-filterbar { margin: 4px 0 8px; white-space: nowrap; }
+.dex-filterbar .btn { width: 6.5em; }
+
+.dex-searchbar {
+    width: 100%;
+    box-sizing: border-box;
+    height: 30px;
+    border: 1px solid #b0b0b0;
+    border-radius: 4px;
+    padding: 0 10px;
+    margin-bottom: 6px;
+    font: 12pt Verdana, sans-serif;
+    background: #fff;
+    color: #111;
+}
+.dex-searchbar:focus { outline: 2px solid #3a8bd0; border-color: #3a8bd0; }
+
+.dex-typefilter {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+    margin: 2px 0 6px;
+}
+.dex-typefilter .tf { cursor: pointer; opacity: 0.35; filter: grayscale(0.6); line-height: 0; }
+.dex-typefilter .tf.on { opacity: 1; filter: none; outline: 1px solid #3a8bd0; }
+.dex-typefilter img { height: 14px; display: block; image-rendering: pixelated; }
+
+.dex-list-body {
+    max-height: 74vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    text-align: left;
+    border: 1px solid #cfcfcf;
+    border-radius: 3px;
+    background: #fff;
+}
+.dex-list-body .utilichart { margin-bottom: 4px; }
+
+/* our sprite <img> instead of PS's CSS sprite-sheet <span> */
+.utilichart .iconcol { text-align: center; }
+.utilichart .iconcol img {
+    width: 32px; height: 32px;   /* extractor crops the 32x64 2-frame strip down to the top frame */
+    vertical-align: top; margin-top: -1px;
+    image-rendering: pixelated;
+}
+.utilichart .typecol img { image-rendering: pixelated; }
+.utilichart .hacol { font-style: italic; color: #888; }
+.utilichart button.sortcol[disabled] { cursor: default; opacity: 0.85; }
+.utilichart button.sortcol[disabled]:hover { background: transparent; }
+/* sort-direction arrow on the active column (1st click ▼ high→low / A→Z, 2nd click ▲, 3rd clears).
+   Absolutely positioned in the left gutter so it never eats the narrow 24px stat columns. */
+.utilichart .sortcol.cur[data-dir] { position: relative; }
+.utilichart .sortcol.cur[data-dir]::before {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 7px;
+    opacity: 0.6;
+}
+.utilichart .sortcol.cur[data-dir="desc"]::before { content: "\25BC"; }
+.utilichart .sortcol.cur[data-dir="asc"]::before { content: "\25B2"; }
+.utilichart .abilitydescsortcol { width: 300px; float: left; }
+.utilichart .namecol { width: 132px; }
+.utilichart .abilitydesccol { width: 300px; }
+
+.dex-count { margin: 6px 0 20px; font-size: 8pt; color: #999; text-align: center; }
+.dex-hint  { margin: 40px 0; color: #999; text-align: center; }
+
+
+.dex-back {
+    display: block;
+    margin: 8px 0;
+    padding: 4px 12px;
+    border: 1px solid #AAAAAA;
+    border-radius: 6px;
+    background: var(--button-selected, #2b2b2b);
+    color: var(--text);
+    cursor: pointer;
+}
+.dex-back.hide { display: none; }
+
+.dex-info.hide { display: none; }
 .dex-info {
-    width: 880px;
-    height: 792px;
-    float: right;
-    margin-top: 8px;
+    width: 100%;
+    max-width: 960px;
+    margin: 8px auto 0;
+    min-height: 500px;
     display: flex;
 
     .info {
@@ -149,13 +112,20 @@
         }
         .note {
             display: block;
+            overflow: hidden;   /* BFC: keep the box clear of the float:right panel sprite */
             margin: 12px;
-            padding: 8px;
+            padding: 8px 10px;
             font-size: 12pt;
-            border: 3px solid #FF8383;
-            border-radius: 3px;;
-            background-color: rgba(255, 158, 158, 0.5);
-            color: black;
+            border: 2px solid #c8802a;
+            border-left-width: 5px;
+            border-radius: 4px;
+            background-color: rgba(200, 128, 42, 0.16);
+            color: var(--text);
+        }
+        .note::before {
+            content: "Note: ";
+            font-weight: 700;
+            color: #d98a2b;
         }
     }
     .list {
@@ -212,6 +182,23 @@
                 background-color: var(--button-hover);
                 outline: 1px solid #929292;
             }
+            /* species box icon cell — centre the 32px icon in the ~30px flex row
+               (per-panel rules below only set width/padding/border, not layout) */
+            .icon {
+                display: flex;
+                align-items: center;
+            }
+            /* let the name cell absorb the row's slack instead of wrapping long
+               names ("Basculin-White-Striped") onto a second line */
+            .name {
+                flex: 1 1 auto;
+                min-width: 0;
+                white-space: nowrap;
+            }
+            /* keep the trailing type badges off the row's rounded right border */
+            .types {
+                padding-right: 8px;
+            }
         }
     }
 }
@@ -219,8 +206,17 @@
 .dex-info.species {
     .info {
         .sprite {
+            /* one 80x80 HGSS frame shown from the 160x80 sheet (background-image set inline);
+               dex-sprite-vm.js drives the transform + 2-frame swap via background-position. */
             float: right;
-            width: 150px;
+            width: 132px;
+            height: 132px;
+            background-repeat: no-repeat;
+            background-size: 200% 100%;
+            background-position: 0% 0%;
+            image-rendering: pixelated;
+            transform-origin: 50% 100%;
+            will-change: transform;
         }
         .types {
             display: block;
@@ -255,12 +251,11 @@
                     margin-right: 4px;
                 }
                 img {
-                    transform: translate(0px, -8px);
                     width: 32px;
                     height: 32px;
                 }
                 td.arrow {
-                    transform: translate(0px, -6px);
+                    vertical-align: middle;
                 }
                 span.arrow {
                     transform: translate(0px, 2px);
@@ -307,9 +302,11 @@
             .forme {
                 display: block;
                 margin-top: 5px;
-                
+
                 img {
-                    transform: translate(0px, -8px);
+                    width: 32px;
+                    height: 32px;
+                    vertical-align: middle;
                 }
             }
             .forme:nth-child(1) {
@@ -371,14 +368,10 @@
                     min-width: 50px;
                     padding-top: 6px;
                     text-align: center;
-                    
-                    img {
-                        transform: translate(0px, -3px);
-                    }
                 }
                 .name {
-                    width: 185px;
-                    min-width: 185px;
+                    width: 120px;
+                    min-width: 0;
                     padding-top: 6px;
                     padding-left: 5px;
                     border-left: 1px solid #929292;
@@ -391,15 +384,11 @@
                     border-left: 1px solid #929292;
                 }
                 .method {
-                    width: -webkit-fill-available;
-                    justify-content: center;
-                    display: grid;
-                    padding-top: 7px;
+                    width: 96px;
+                    min-width: 96px;
+                    padding-top: 6px;
+                    text-align: center;
                     border-left: 1px solid #929292;
-
-                    img {
-                        width: 16px;
-                    }
                 }
             }
             .species-location.dupe {
@@ -474,7 +463,9 @@
                     border-left: 1px solid #929292;
 
                     img {
-                        transform: translate(0px, -4px);
+                        width: 32px;
+                        height: 32px;
+                        vertical-align: middle;
                     }
                 }
                 .name {
@@ -511,8 +502,15 @@
             list-style: none;
 
             li {
-                
+
             }
+        }
+        .ctrl-hint {
+            display: block;
+            margin: 12px 12px 0;
+            font-size: 9pt;
+            font-style: italic;
+            color: #999;
         }
     }
     .list {
@@ -554,7 +552,9 @@
                     border-left: 1px solid #929292;
 
                     img {
-                        transform: translate(0px, -4px);
+                        width: 32px;
+                        height: 32px;
+                        vertical-align: middle;
                     }
                 }
                 .name {
@@ -569,17 +569,6 @@
                     padding-top: 6px;
                     text-align: center;
                     border-left: 1px solid #929292;
-                }
-                .method {
-                    width: -webkit-fill-available;
-                    justify-content: center;
-                    display: grid;
-                    padding-top: 7px;
-                    border-left: 1px solid #929292;
-
-                    img {
-                        width: 16px;
-                    }
                 }
             }
             .location-species.dupe {
@@ -623,7 +612,9 @@
                     border-left: 1px solid #929292;
 
                     img {
-                        transform: translate(0px, -4px);
+                        width: 32px;
+                        height: 32px;
+                        vertical-align: middle;
                     }
                 }
                 .name {
@@ -667,7 +658,9 @@
                     border-left: 1px solid #929292;
 
                     img {
-                        transform: translate(0px, -4px);
+                        width: 32px;
+                        height: 32px;
+                        vertical-align: middle;
                     }
                 }
                 .name {
@@ -715,7 +708,9 @@
                     border-left: 1px solid #929292;
 
                     img {
-                        transform: translate(0px, -4px);
+                        width: 32px;
+                        height: 32px;
+                        vertical-align: middle;
                     }
                 }
                 .name {

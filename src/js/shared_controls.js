@@ -2082,6 +2082,12 @@ $(document).ready(function () {
 	$("#reset-trainer").on("click", function() {
 		loadSet(getTrainerPokemon(getTrainerNavList()[0])[0], "p2");
 	});
+	$(".openDexEntry").on("click", function() {
+		// match extract.mjs dexId(): keep the ♀/♂ split (Nidoran) instead of collapsing to "nidoran"
+		var name = ($(this).closest(".poke-info").find(".set-selector:last").val() || "").split(" (")[0];
+		var id = toID(name.replace(/♀/g, " f").replace(/♂/g, " m"));
+		if (id) window.location = `#/dex/species/${id}`;
+	});
 	$(iconDropzones).on({
 		dragover: over,
 		dragleave: leave,
