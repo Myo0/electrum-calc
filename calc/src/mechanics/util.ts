@@ -111,8 +111,10 @@ export function getFinalSpeed(gen: Generation, pokemon: Pokemon, field: Field, s
     speedMods.push(8192);
   } else if (pokemon.hasAbility('Quick Feet') && pokemon.status) {
     speedMods.push(6144);
-  } else if (pokemon.hasAbility('Slow Start') && pokemon.abilityOn) {
-    speedMods.push(2048);
+  } else if (pokemon.hasAbility('Slow Start') && pokemon.slowStartStage) {
+    // Electrum: graduated 50% -> 62.5% -> 75% -> 87.5% over turns 1-4 (was flat 50%/5 turns)
+    const SLOW_START_SPE_MODS = [0, 2048, 2560, 3072, 3584];
+    speedMods.push(SLOW_START_SPE_MODS[pokemon.slowStartStage] ?? 2048);
   } else if (isQPActive(pokemon, field) && getQPBoostedStat(pokemon, gen) === 'spe') {
     speedMods.push(6144);
   }

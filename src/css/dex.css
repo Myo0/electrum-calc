@@ -58,6 +58,9 @@
 }
 .utilichart .typecol img { image-rendering: pixelated; }
 .utilichart .hacol { font-style: italic; color: #888; }
+/* Species detail panel: mark the Hidden Ability distinctly from regular abilities (matches the
+   italic/muted treatment .hacol already gives it in the species list). */
+.dex-info.species .abilities .ha { font-style: italic; color: #888; }
 .utilichart button.sortcol[disabled] { cursor: default; opacity: 0.85; }
 .utilichart button.sortcol[disabled]:hover { background: transparent; }
 /* sort-direction arrow on the active column (1st click ▼ high→low / A→Z, 2nd click ▲, 3rd clears).
@@ -76,6 +79,21 @@
 .utilichart .abilitydescsortcol { width: 300px; float: left; }
 .utilichart .namecol { width: 132px; }
 .utilichart .abilitydesccol { width: 300px; }
+/* Vendor utilichart.css truncates these with overflow:hidden but never sets text-overflow, so a
+   cut-off description just stops mid-word with no indicator it was cut. Add the "…" everywhere
+   this truncation pattern is used (abilities/items/locations desc col + the moves desc col). */
+.utilichart .abilitydesccol,
+.utilichart .movedesccol { text-overflow: ellipsis; }
+/* Items list: names run long ("TM197 (Dual Wingbeat)"); give name more width than the shared
+   abilities-list default. Description is the last column with nothing after it, so instead of
+   guessing a fixed px width, un-float it: overflow:hidden gives it its own block-formatting
+   context (also needed for the ellipsis truncation above to apply), which makes an ordinary
+   block element fill the remaining row width automatically. That trick needs `display:block`
+   spelled out though - these columns are a <span>/<button>, inline-level by default, and
+   `width` is inert on an inline box (it was just shrinking to fit "TEMP" etc without this). */
+.utilichart.items .namecol { width: 260px; }
+.utilichart.items .abilitydesccol,
+.utilichart.items .abilitydescsortcol { display: block; width: auto; float: none; overflow: hidden; text-align: left; }
 
 .dex-count { margin: 6px 0 20px; font-size: 8pt; color: #999; text-align: center; }
 .dex-hint  { margin: 40px 0; color: #999; text-align: center; }
@@ -87,8 +105,8 @@
     padding: 4px 12px;
     border: 1px solid #AAAAAA;
     border-radius: 6px;
-    background: var(--button-selected, #2b2b2b);
-    color: var(--text);
+    background: #f5f5f5;
+    color: #111111;
     cursor: pointer;
 }
 .dex-back.hide { display: none; }
@@ -204,6 +222,21 @@
 }
 
 .dex-info.species {
+    position: relative;
+    /* reserve a clear strip so the nav buttons never sit on top of the name/sprite below */
+    padding-top: 36px;
+
+    .dex-nav {
+        position: absolute;
+        top: 4px;
+        font-size: 16pt;
+        line-height: 1;
+        padding: 2px 14px;
+        cursor: pointer;
+    }
+    .dex-nav-prev { left: 8px; }
+    .dex-nav-next { right: 8px; }
+
     .info {
         .sprite {
             /* one 80x80 HGSS frame shown from the 160x80 sheet (background-image set inline);

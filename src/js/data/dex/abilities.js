@@ -111,7 +111,7 @@ const ABILITIES = {
   "unaware": {"num":109,"id":"unaware","name":"Unaware","calcName":"Unaware","desc":{"battle":"Ignores any change in ability by the foe.","overworld":""}},
   "tintedlens": {"num":110,"id":"tintedlens","name":"Tinted Lens","calcName":"Tinted Lens","desc":{"battle":"Doubles the damage of “not very effective” moves.","overworld":""}},
   "filter": {"num":111,"id":"filter","name":"Filter","calcName":"Filter","desc":{"battle":"Reduces supereffective damage taken by 25%.","overworld":""}},
-  "slowstart": {"num":112,"id":"slowstart","name":"Slow Start","calcName":"Slow Start","desc":{"battle":"Temporarily halves Attack and Speed.","overworld":""}},
+  "slowstart": {"num":112,"id":"slowstart","name":"Slow Start","calcName":"Slow Start","desc":{"battle":"Halves Attack and Speed on switch-in, recovering by 12.5% each turn until back to normal on turn 5.","overworld":""}},
   "scrappy": {"num":113,"id":"scrappy","name":"Scrappy","calcName":"Scrappy","desc":{"battle":"Enables moves to hit Ghost-type foes.","overworld":""}},
   "stormdrain": {"num":114,"id":"stormdrain","name":"Storm Drain","calcName":"Storm Drain","desc":{"battle":"The Pokémon draws in all Water-type moves.","overworld":""}},
   "icebody": {"num":115,"id":"icebody","name":"Ice Body","calcName":"Ice Body","desc":{"battle":"The Pokémon regains HP in a hailstorm.","overworld":""}},

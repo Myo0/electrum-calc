@@ -805,6 +805,14 @@ function extractTrainers() {
   let csvTotal = 0, matched = 0;
   const unmatched = [];
 
+  // Explicit CSV rawLabel -> data/Trainers.c [id] overrides, for trainers matchRom() can't
+  // disambiguate on its own (e.g. two "Amy & Mimi" TWINS records with the identical species
+  // set -> ambiguous fingerprint -> would fall back to stale sheet data). Add a line here when
+  // a `dev refresh` doesn't pick up a ROM edit because the trainer is listed "sheet-only".
+  const CSV_TO_ROM_ID = {
+    'Twins Amy & Mimi (Double)': 387,
+  };
+
   const emit = (disp, area, speciesList, setFor) => {
     let key = area ? `${area} · ${disp}` : disp;
     if (dispCount[key]) key = `${key} #${++dispCount[key]}`;
@@ -871,6 +879,20 @@ function extractTrainers() {
         });
         const isDoublesFmt = /\(doubles?\b/i.test(t.rawLabel);
 
+        // Explicit ROM-id override (see CSV_TO_ROM_ID above): skip all matching heuristics.
+        const forcedId = CSV_TO_ROM_ID[t.rawLabel] ?? CSV_TO_ROM_ID[dispBase];
+        if (forcedId != null) {
+          const rec = records.find(r => r.id === forcedId);
+          if (rec) {
+            matched++;
+            usedRom.add(rec.id);
+            const key = emit(dispBase, t.area, rec.team.map(x => x.species), i => rec.team[i].set);
+            if (isDoublesFmt && key) DOUBLE_FORMAT.push(key);
+            continue;
+          }
+          unmatched.push(`${slug}: ${t.rawLabel} (CSV_TO_ROM_ID -> ${forcedId} not found)`);
+        }
+
         // 2-trainer double ("X & Y (Double)"): if BOTH sides resolve to distinct ROM
         // records, emit them separately + pair them; else fall through to one entry.
         const segs = t.rawLabel.split(' & ');
@@ -911,6 +933,7 @@ function extractTrainers() {
   // which toggles the #gravity checkbox instead. Fog is informational in the
   // calc (only Solar Beam / Solar Blade take a -50% BP hit under it).
   const AREA_WEATHER = {
+    'Route 33': 'rain',
     'Route 41': 'rain',
     'Lake of Rage': 'rain',
     'Mahogany Gym': 'snow',
@@ -1281,8 +1304,19 @@ const HB_RATES   = [20, 20, 20, 20, 10, 10];
 
 // Hand-curated display-name fixes; the auto-derived name from the ENCDATA_/headbutt
 // field is used otherwise. User feeds corrections in here over time.
-const LOCATION_NAME_OVERRIDES = {};
+const LOCATION_NAME_OVERRIDES = {
+  ENCDATA_D24R0101_RUINS_OF_ALPH_OUTSIDE: 'Ruins of Alph',
+};
 const HB_LOCATION_OVERRIDES = {};
+
+// ENCDATA_ symbols whose location is not worth listing in the dex (interior-only
+// Unown rooms, unused duplicates, ...). Skipped entirely in the encounter loop.
+const LOCATION_SKIP = new Set([
+  'ENCDATA_D24R0205_RUINS_OF_ALPH_INSIDE_MAIN_ROOM',
+  'ENCDATA_D24R0216_RUINS_OF_ALPH_INSIDE_MAIN_ROOM_UNUSED',
+  'ENCDATA_D24R0218_RUINS_OF_ALPH_INSIDE_MAIN_ROOM_UNUSED',
+  'ENCDATA_D24R0217_RUINS_OF_ALPH_INSIDE_LADDER_ROOM',
+]);
 
 function extractDex() {
   const moveName = moveConstToName();          // MOVE_* -> "Name"
@@ -1829,6 +1863,10 @@ function extractDex() {
     101: "Boosts moves of 60 base power or less by 50%.",
     110: "Doubles the damage of “not very effective” moves.",
     111: "Reduces supereffective damage taken by 25%.",
+    // Electrum: reworked from a flat 50% Attack/Speed penalty for 5 turns into a ramp that
+    // recovers over the following turns (see src/battle/other_battle_calculators.c CalcSpeed
+    // + CalcBaseDamage.c). ROM text (722.txt) stays terse; this is the fuller site version.
+    112: "Halves Attack and Speed on switch-in, recovering by 12.5% each turn until back to normal on turn 5.",
     116: "Reduces supereffective damage taken by 25%.",
     120: "Boosts moves that have recoil by 20%.",
     122: "In sun, raises the party’s Attack and Sp. Def by 50%.",
@@ -1883,14 +1921,64 @@ function extractDex() {
   writeDexGlobal('abilities.js', 'ABILITIES', ABIL_OUT);
 
   /* ---- items.js (names only; feeds evo-method / held-item links) ---- */
+  // Electrum: "which items are actually searchable" allowlist. User's ask: the ROM's item.h has
+  // thousands of key items / mail / medicine / apricorns / quest items with zero battle identity;
+  // only surface items with real use-cases. Rather than inventing a new heuristic, this is the
+  // Pokemon Showdown-canonical item list @smogon/calc already vendors (calc/src/data/items.ts,
+  // the RBY->GSC->ADV->DPP->PK->BW->XY->SM->SS->SV chain) unioned with ELECTRUM_ITEMS.items (the
+  // custom mega stones / hold-effect items from extractItems() below) -> ITEMS[9] in the compiled
+  // calc, 622 entries, minus the 100 `TR00`-`TR99` gen-8 placeholders (Electrum has no TR mechanic;
+  // TMs/HMs are handled separately below and always kept searchable regardless of this list).
+  // Frozen as a static list (like SPECIES_NAME_OVERRIDES / ABILITY_DESC_OVERRIDES above) rather
+  // than parsed live from the TS source, since it only changes once a Pokemon generation ships;
+  // regenerate by reading `calc/dist/data/items.js` -> `ITEMS[9].filter(x => !/^TR\d\d$/.test(x))`
+  // after any calc-side items.ts edit that should flow into dex search. Includes historical/retro
+  // names (older gens' items, apostrophe-encoding variants) that harmlessly never match an
+  // Electrum item name.
+  const SHOWDOWN_ITEM_ALLOWLIST = new Set(["Ability Shield","Abomasite","Absolite","Absolite Z","Absorb Bulb","Adamant Crystal","Adamant Orb","Adrenaline Orb","Aerodactylite","Aggronite","Aguav Berry","Air Balloon","Alakazite","Aloraichium Z","Altarianite","Ampharosite","Amulet Coin","Apicot Berry","Armor Fossil","Aspear Berry","Assault Vest","Audinite","Auspicious Armor","Babiri Berry","Banettite","Barbaracite","Baxcalibrite","Beast Ball","Beedrillite","Belue Berry","Berry","Berry Juice","Berry Sweet","Berserk Gene","Big Nugget","Big Root","Binding Band","Bitter Berry","Black Belt","Black Glasses","Black Sludge","Blank Plate","Blastoisinite","Blazikenite","Blue Orb","Bluk Berry","Blunder Policy","Booster Energy","Bottle Cap","Bright Powder","Bug Gem","Bug Memory","Buginium Z","Burn Drive","Burnt Berry","Cameruptite","Cell Battery","Chandelurite","Charcoal","Charizardite X","Charizardite Y","Charti Berry","Cheri Berry","Cherish Ball","Chesnaughtite","Chesto Berry","Chilan Berry","Chill Drive","Chimechite","Chipped Pot","Choice Band","Choice Scarf","Choice Specs","Chople Berry","Claw Fossil","Cleanse Tag","Clear Amulet","Clefablite","Clover Sweet","Coba Berry","Colbur Berry","Cornerstone Mask","Cornn Berry","Cover Fossil","Covert Cloak","Crabominite","Cracked Pot","Crucibellite","Custap Berry","Damp Rock","Dark Gem","Dark Memory","Darkinium Z","Darkranite","Dawn Stone","Decidium Z","Deep Sea Scale","Deep Sea Tooth","Delphoxite","Destiny Knot","Diancite","Dive Ball","Dome Fossil","Douse Drive","Draco Plate","Dragalgite","Dragon Fang","Dragon Gem","Dragon Memory","Dragon Scale","Dragoninite","Dragonium Z","Drampanite","Dread Plate","Dream Ball","Dubious Disc","Durin Berry","Dusk Ball","Dusk Stone","Earth Plate","Eelektrossite","Eevium Z","Eject Button","Eject Pack","Electirizer","Electric Gem","Electric Memory","Electric Seed","Electrium Z","Emboarite","Enigma Berry","Everstone","Eviolite","Excadrite","Exp. Share","Expert Belt","Fairium Z","Fairy Feather","Fairy Gem","Fairy Memory","Falinksite","Fast Ball","Feraligite","Fighting Gem","Fighting Memory","Fightinium Z","Figy Berry","Fire Gem","Fire Memory","Fire Stone","Firium Z","Fist Plate","Flame Orb","Flame Plate","Float Stone","Floettite","Flower Sweet","Flying Gem","Flying Memory","Flyinium Z","Focus Band","Focus Sash","Fossilized Bird","Fossilized Dino","Fossilized Drake","Fossilized Fish","Friend Ball","Froslassite","Full Incense","Galarica Cuff","Galarica Wreath","Galladite","Ganlon Berry","Garchompite","Garchompite Z","Gardevoirite","Gengarite","Ghost Gem","Ghost Memory","Ghostium Z","Glalitite","Glimmoranite","Gold Berry","Gold Bottle Cap","Golisopite","Golurkite","Grass Gem","Grass Memory","Grassium Z","Grassy Seed","Great Ball","Greninjite","Grepa Berry","Grip Claw","Griseous Core","Griseous Orb","Ground Gem","Ground Memory","Groundium Z","Gyaradosite","Haban Berry","Hard Stone","Hawluchanite","Heal Ball","Hearthflame Mask","Heat Rock","Heatranite","Heavy Ball","Heavy-Duty Boots","Helix Fossil","Heracronite","Hondew Berry","Houndoominite","Hyper Aspear Berry","Hyper Babiri Berry","Hyper Charti Berry","Hyper Cheri Berry","Hyper Chesto Berry","Hyper Chilan Berry","Hyper Chople Berry","Hyper Coba Berry","Hyper Colbur Berry","Hyper Haban Berry","Hyper Kasib Berry","Hyper Kebia Berry","Hyper Lum Berry","Hyper Occa Berry","Hyper Oran Berry","Hyper Passho Berry","Hyper Payapa Berry","Hyper Pecha Berry","Hyper Persim Berry","Hyper Rawst Berry","Hyper Rindo Berry","Hyper Roseli Berry","Hyper Shuca Berry","Hyper Sitrus Berry","Hyper Tanga Berry","Hyper Wacan Berry","Hyper Yache Berry","Iapapa Berry","Ice Berry","Ice Gem","Ice Memory","Ice Stone","Icicle Plate","Icium Z","Icy Rock","Incinium Z","Insect Plate","Iron Ball","Iron Plate","Jaboca Berry","Jaw Fossil","Kangaskhanite","Kasib Berry","Kebia Berry","Kee Berry","Kelpsy Berry","King's Rock","King’s Rock","Kommonium Z","Lagging Tail","Lansat Berry","Latiasite","Latiosite","Lax Incense","Leaf Stone","Leek","Leftovers","Leppa Berry","Level Ball","Liechi Berry","Life Orb","Light Ball","Light Clay","Loaded Dice","Lopunnite","Love Ball","Love Sweet","Lucarionite","Lucarionite Z","Luck Incense","Lucky Egg","Lucky Punch","Lum Berry","Luminous Moss","Lunalium Z","Lure Ball","Lustrous Globe","Lustrous Orb","Luxury Ball","Lycanium Z","Macho Brace","Magearnite","Magmarizer","Magnet","Mago Berry","Magost Berry","Mail","Malamarite","Malicious Armor","Manectite","Maranga Berry","Marshadium Z","Master Ball","Masterpiece Teacup","Mawilite","Meadow Plate","Medichamite","Meganiumite","Mental Herb","Meowsticite","Metagrossite","Metal Alloy","Metal Coat","Metal Powder","Metronome","Mewnium Z","Mewtwonite X","Mewtwonite Y","Micle Berry","Mimikium Z","Mind Plate","Mint Berry","Miracle Berry","Miracle Seed","Mirror Herb","Misty Seed","Moon Ball","Moon Stone","Muscle Band","Mystery Berry","Mystic Water","Nanab Berry","Nest Ball","Net Ball","Never-Melt Ice","Nomel Berry","Normal Gem","Normalium Z","Occa Berry","Odd Incense","Odd Keystone","Old Amber","Oran Berry","Oval Stone","PRZ Cure Berry","PSN Cure Berry","Pamtre Berry","Park Ball","Passho Berry","Payapa Berry","Pecha Berry","Persim Berry","Petaya Berry","Pidgeotite","Pikanium Z","Pikashunium Z","Pinap Berry","Pink Bow","Pinsirite","Pixie Plate","Plume Fossil","Poison Barb","Poison Gem","Poison Memory","Poisonium Z","Poke Ball","Polkadot Bow","Pomeg Berry","Power Anklet","Power Band","Power Belt","Power Bracer","Power Herb","Power Lens","Power Weight","Premier Ball","Primarium Z","Prism Scale","Protective Pads","Protector","Psychic Gem","Psychic Memory","Psychic Seed","Psychium Z","Punching Glove","Pure Incense","Pyroarite","Qualot Berry","Quick Ball","Quick Claw","Quick Powder","Rabuta Berry","Raichunite X","Raichunite Y","Rare Bone","Rawst Berry","Razor Claw","Razor Fang","Razz Berry","Reaper Cloth","Red Card","Red Orb","Repeat Ball","Ribbon Sweet","Rindo Berry","Ring Target","Rock Gem","Rock Incense","Rock Memory","Rockium Z","Rocky Helmet","Room Service","Root Fossil","Rose Incense","Roseli Berry","Rowap Berry","Rusted Shield","Rusted Sword","Sablenite","Sachet","Safari Ball","Safety Goggles","Sail Fossil","Salac Berry","Salamencite","Sceptilite","Scizorite","Scolipite","Scope Lens","Scovillainite","Scraftinite","Sea Incense","Sharp Beak","Sharpedonite","Shed Shell","Shell Bell","Shiny Stone","Shock Drive","Shuca Berry","Silk Scarf","Silver Powder","Sitrus Berry","Skarmorite","Skull Fossil","Sky Plate","Slowbronite","Smoke Ball","Smooth Rock","Snorlium Z","Snowball","Soft Sand","Solganium Z","Soothe Bell","Soul Dew","Spell Tag","Spelon Berry","Splash Plate","Spooky Plate","Sport Ball","Star Sweet","Staraptite","Starf Berry","Starminite","Steel Gem","Steel Memory","Steelium Z","Steelixite","Sticky Barb","Stone Plate","Strange Ball","Strawberry Sweet","Sun Stone","Swampertite","Sweet Apple","Syrupy Apple","Tamato Berry","Tanga Berry","Tapunium Z","Tart Apple","Tatsugirinite","Teal Mask","Terrain Extender","Thick Club","Throat Spray","Thunder Stone","Timer Ball","Toxic Orb","Toxic Plate","Twisted Spoon","Tyranitarite","Ultra Ball","Ultranecrozium Z","Unremarkable Teacup","Up-Grade","Upgrade","Utility Umbrella","Venusaurite","Victreebelite","Vile Vial","Wacan Berry","Water Gem","Water Memory","Water Stone","Waterium Z","Watmel Berry","Wave Incense","Weakness Policy","Wellspring Mask","Wepear Berry","Whipped Dream","White Herb","Wide Lens","Wiki Berry","Wise Glasses","Yache Berry","Zap Plate","Zeraorite","Zoom Lens","Zygardite"]);
+  // Electrum: user call - drop Hyper Berries (doubled-threshold berry variants) and Z-items
+  // (real Z-Crystals + the "-ite Z" mega-stone variants) from search even though they're on the
+  // allowlist above; Z-moves themselves are already excluded from the dex move list as unused.
+  const ITEM_SEARCH_DENYLIST = nm => /^Hyper /.test(nm) || / Z$/.test(nm);
+
+  // Item descriptions: mirror src/item.c GetItemDescIntoString()/ITEM_GENERATION()/
+  // ITEM_MSG_OFFSET() exactly - 7 contiguous item-id ranges, each backed by one flat text bank
+  // (same shape as the ability-desc bank 722, just split across 7 banks instead of 1). Bucket
+  // boundaries + bank numbers are hardcoded from include/constants/item.h since they're part of
+  // the engine's own message-file layout, not something that moves.
+  const itConstForDesc = numericDefines('include/constants/item.h', 'ITEM_');
+  const ITEM_DESC_BUCKETS = [
+    [itConstForDesc.ITEM_ENIGMA_STONE, 830],
+    [itConstForDesc.ITEM_REVEAL_GLASS, 834],
+    [itConstForDesc.ITEM_EON_FLUTE, 838],
+    [itConstForDesc.ITEM_UNKNOWN_1073, 842],
+    [itConstForDesc.ITEM_LEGEND_PLATE, 846],
+    [itConstForDesc.ITEM_CANARI_BREAD, 850],
+  ];
+  const ITEM_DESC_BANKS = {}; // bank number -> array of raw lines, loaded lazily
+  const bank = n => (ITEM_DESC_BANKS[n] ||= textBank(n));
+  const cleanItemDesc = s => (s || '').replace(/\r/g, '').replace(/\\+n/g, ' ').trim();
+  function itemDescByNum(num) {
+    if (num == null) return '';
+    let prevBound = -1;
+    for (const [bound, bankNum] of ITEM_DESC_BUCKETS) {
+      if (num <= bound) return cleanItemDesc(bank(bankNum)[num - (prevBound + 1)]);
+      prevBound = bound;
+    }
+    return cleanItemDesc(bank(221)[num - (prevBound + 1)]); // CUSTOM bank
+  }
+
   const ITEMS_OUT = {};
-  for (const nm of Object.values(itemName)) {
+  for (const [key, nm] of Object.entries(itemName)) {
     const id = toID(nm);
     if (!id || id in ITEMS_OUT) continue;
-    ITEMS_OUT[id] = {num: 0, id, name: nm, calcName: nm, desc: '', search: true};
+    const num = itConstForDesc[key];
+    ITEMS_OUT[id] = {num: num || 0, id, name: nm, calcName: nm, desc: itemDescByNum(num), search: SHOWDOWN_ITEM_ALLOWLIST.has(nm) && !ITEM_SEARCH_DENYLIST(nm)};
   }
   // Tag each TM/HM pseudo-item with the move it teaches so the item panel shows it and
   // the move panel's "Machine:" line + species learnset TM rows resolve to a real entry.
+  // TM/HM stay searchable regardless of the allowlist above (PS doesn't model them as items at
+  // all, but they're clearly a "common item with a use-case" here, and already have a real name).
   {
     const moveByMachine = {};
     for (const m of Object.values(MOVES_OUT)) if (m.machine) moveByMachine[m.machine] = m.id;
@@ -1899,10 +1987,11 @@ function extractDex() {
       if (!mm) continue;
       const n = id[0] === 'h' ? -(+mm[1]) : +mm[1];
       const mv = moveByMachine[n];
-      if (mv && MOVES_OUT[mv]) { it.move = mv; it.name = `${it.name} (${MOVES_OUT[mv].name})`; it.calcName = it.name; }
+      if (mv && MOVES_OUT[mv]) { it.move = mv; it.name = `${it.name} (${MOVES_OUT[mv].name})`; it.calcName = it.name; it.search = true; }
     }
   }
   writeDexGlobal('items.js', 'ITEMS', ITEMS_OUT);
+  console.log(`items: ${Object.keys(ITEMS_OUT).length} total, ${Object.values(ITEMS_OUT).filter(i => i.search).length} searchable`);
 
   /* ---- encounter_methods.js ---- */
   writeDexGlobal('encounter_methods.js', 'ENCOUNTER_METHODS', {
@@ -1989,6 +2078,7 @@ function extractDex() {
   let tdWarn = 0;
 
   for (const {key, body} of entries(read('data/Encounters.c'), 'ENCDATA_')) {
+    if (LOCATION_SKIP.has(key)) continue;
     const rWalk = +scalar(body, 'rateWalk') || 0, rSurf = +scalar(body, 'rateSurf') || 0;
     const rRS = +scalar(body, 'rateRockSmash') || 0, rSR = +scalar(body, 'rateSuperRod') || 0;
     if (!(rWalk || rSurf || rRS || rSR)) continue;
@@ -2051,6 +2141,31 @@ function extractDex() {
       }
     }
   }
+  // Manual gift-only "location": the Violet City Mart counter lets the player pick one
+  // of these baby/starter Pokemon (equal odds). Not a wild encounter, so it has no
+  // ENCDATA_ entry. Ordered right after Ruins of Alph.
+  {
+    const giftMons = ['togepi', 'mimejr', 'munchlax', 'riolu', 'sprigatito',
+                      'litten', 'treecko', 'piplup', 'chimchar', 'quaxly'];
+    const anchor = LOC_OUT['ruinsofalph'];
+    LOC_OUT['violetcitymart'] = {
+      id: 'violetcitymart', name: 'Violet City Mart',
+      order: (anchor ? anchor.order : 9) + 0.5,
+      coords: [], sublocations: [], desc: '', search: true,
+      encounters: giftMons.filter(m => SPECIES_OUT[m])
+        .map(m => ({species: m, chance: 10, minLevel: 10, maxLevel: 10, method: 'gift'})),
+    };
+  }
+
+  // Hand-curated order for the Azalea area: after Route 33 comes Azalea Town, then Ilex Forest,
+  // then the two Slowpoke Well encounter floors. The default creation sequence put Slowpoke Well
+  // and Ilex Forest right after Route 33 and sorted Azalea Town (headbutt-only) to the very end.
+  {
+    const after33 = ['azaleatown', 'ilexforest', 'slowpokewell1f', 'slowpokewellb2f'];
+    const base = LOC_OUT['route33'] ? LOC_OUT['route33'].order : 13;
+    after33.forEach((id, i) => { if (LOC_OUT[id]) LOC_OUT[id].order = base + (i + 1) / 10; });
+  }
+
   writeDexGlobal('locations.js', 'LOCATIONS', LOC_OUT);
 
   console.log(`dex: ${Object.keys(SPECIES_OUT).length - 1} species, ${Object.keys(MOVES_OUT).length} moves, ` +

@@ -6,6 +6,9 @@ export namespace State {
     level?: number;
     ability?: I.AbilityName;
     abilityOn?: boolean;
+    // Electrum: Slow Start ramps 50% -> 62.5% -> 75% -> 87.5% over turns 1-4 after switching in
+    // (was a flat 50%/5 turns). 0 = not active / worn off, 1-4 = the stage.
+    slowStartStage?: number;
     isDynamaxed?: boolean;
     dynamaxLevel?: number;
     isSaltCure?: boolean;

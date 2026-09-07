@@ -1392,11 +1392,15 @@ export function calculateAtModsSMSSSV(
 ) {
   const atMods = [];
 
-  // Slow Start also halves damage with special Z-moves
-  if ((attacker.hasAbility('Slow Start') && attacker.abilityOn &&
-       (move.category === 'Physical' || (move.category === 'Special' && move.isZ))) ||
-      (attacker.hasAbility('Defeatist') && attacker.curHP() <= attacker.maxHP() / 2)
-  ) {
+  // Electrum: Slow Start ramps 50% -> 62.5% -> 75% -> 87.5% over turns 1-4 after switching in
+  // (was a flat 50% for 5 turns) — see attacker.slowStartStage (0 = not active / worn off).
+  // Also applies to special Z-moves, same as the flat version did.
+  const SLOW_START_ATK_MODS = [0, 2048, 2560, 3072, 3584];
+  if (attacker.hasAbility('Slow Start') && attacker.slowStartStage &&
+      (move.category === 'Physical' || (move.category === 'Special' && move.isZ))) {
+    atMods.push(SLOW_START_ATK_MODS[attacker.slowStartStage] ?? 2048);
+    desc.attackerAbility = attacker.ability;
+  } else if (attacker.hasAbility('Defeatist') && attacker.curHP() <= attacker.maxHP() / 2) {
     atMods.push(2048);
     desc.attackerAbility = attacker.ability;
   } else if (

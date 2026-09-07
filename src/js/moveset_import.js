@@ -246,7 +246,7 @@ function addSavePokemon(array, dead) {
 			nickname += (decodeChar[word] || "");
 		}
 	}
-	if (!nickname) nickname = "Save Import";
+	if (!nickname) nickname = "Custom Set";
 
 	var gender = "Male";
 	if ((genderForme >> 1) & 1) gender = "Female";

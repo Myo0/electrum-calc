@@ -25,6 +25,13 @@ for (var i = 0; i < 4; i++) {
 	});
 }
 
+// Move button label. Hidden Power shows its resolved type, e.g. "HP Fire".
+function moveButtonLabel(move) {
+	var label = move.originalName.replace("Hidden Power", "HP");
+	if (label === "HP" && move.type) label += " " + move.type;
+	return label;
+}
+
 function performCalculations() {
 	var p1info = $("#p1");
 	var p2info = $("#p2");
@@ -77,7 +84,7 @@ function performCalculations() {
 		p1.maxDamages.sort(function (firstMove, secondMove) {
 			return secondMove.maxDamage - firstMove.maxDamage;
 		});
-		$(resultLocations[0][i].move + " + label").text(p1.moves[i].originalName.replace("Hidden Power", "HP"));
+		$(resultLocations[0][i].move + " + label").text(moveButtonLabel(p1.moves[i]));
 		$(resultLocations[0][i].damage).text(result.moveDesc(notation));
 
 		// P2
@@ -91,7 +98,7 @@ function performCalculations() {
 		p2.maxDamages.sort(function (firstMove, secondMove) {
 			return secondMove.maxDamage - firstMove.maxDamage;
 		});
-		$(resultLocations[1][i].move + " + label").text(p2.moves[i].originalName.replace("Hidden Power", "HP"));
+		$(resultLocations[1][i].move + " + label").text(moveButtonLabel(p2.moves[i]));
 		$(resultLocations[1][i].damage).text(result.moveDesc(notation));
 
 		// BOTH

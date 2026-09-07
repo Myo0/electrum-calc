@@ -1,3 +1,58 @@
+// Collapsible sections. Each h2.ai-section plus the run of elements up to the next h2.ai-section
+// becomes one toggle group; collapsed state is remembered in localStorage. Runs before the
+// Section D filter below so that filter still sees its rows as ordinary siblings.
+$(function () {
+    var $wrap = $("#ai-wrapper");
+    if (!$wrap.length) return;
+
+    var STORE_KEY = "aiGuideCollapsed";
+    var collapsed = {};
+    try {
+        collapsed = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
+    } catch (e) {
+        collapsed = {};
+    }
+
+    function persist() {
+        try {
+            localStorage.setItem(STORE_KEY, JSON.stringify(collapsed));
+        } catch (e) { /* storage unavailable (private mode etc.) */ }
+    }
+
+    $wrap.find("h2.ai-section").each(function () {
+        var $h = $(this);
+        // Stable key: the "0" / "A" / "B" ... prefix before the middot, so renaming a section
+        // heading doesn't lose the saved state.
+        var key = ($h.text().split("·")[0].trim()) || $h.text().trim();
+
+        var $sibs = $h.nextUntil("h2.ai-section");
+        if ($sibs.length) $sibs.wrapAll('<div class="ai-section-body"></div>');
+
+        $h.attr({ tabindex: 0, role: "button", title: "Click to collapse / expand" });
+
+        function setState(isCollapsed, save) {
+            $h.toggleClass("collapsed", isCollapsed);
+            $h.attr("aria-expanded", String(!isCollapsed));
+            if (save) {
+                if (isCollapsed) collapsed[key] = 1; else delete collapsed[key];
+                persist();
+            }
+        }
+
+        setState(!!collapsed[key], false);
+
+        $h.on("click", function () {
+            setState(!$h.hasClass("collapsed"), true);
+        });
+        $h.on("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " " || e.keyCode === 13 || e.keyCode === 32) {
+                e.preventDefault();
+                setState(!$h.hasClass("collapsed"), true);
+            }
+        });
+    });
+});
+
 // Section D live filter: hides .rule rows (and empties .ai-group headers) that don't match.
 $(function () {
     var $input = $("#ai-d-filter");

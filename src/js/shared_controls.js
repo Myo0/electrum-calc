@@ -263,12 +263,19 @@ $(".ability").bind("keyup change", function () {
 		$(this).closest(".poke-info").find(moveSelector).find(".move-hits").val(moveHits);
 	}
 
-	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Illuminate', 'Minus', 'Plus', 'Slow Start', 'Unburden', 'Stakeout', 'Teraform Zero'];
+	var TOGGLE_ABILITIES = ['Flash Fire', 'Intimidate', 'Illuminate', 'Minus', 'Plus', 'Unburden', 'Stakeout', 'Teraform Zero'];
 
 	if (TOGGLE_ABILITIES.indexOf(ability) >= 0) {
 		$(this).closest(".poke-info").find(".abilityToggle").show();
 	} else {
 		$(this).closest(".poke-info").find(".abilityToggle").hide();
+	}
+	// Electrum: Slow Start ramps up gradually (50% -> 62.5% -> 75% -> 87.5% -> normal) instead
+	// of a flat on/off penalty, so it gets its own turn-stage selector, not the plain toggle.
+	if (ability === "Slow Start") {
+		$(this).closest(".poke-info").find(".slowStartStage").show();
+	} else {
+		$(this).closest(".poke-info").find(".slowStartStage").val("0").hide();
 	}
 	var boostedStat = $(this).closest(".poke-info").find(".boostedStat");
 
@@ -717,6 +724,7 @@ $(".set-selector").change(function () {
 			stickyMoves.clearStickyMove();
 		}
 		pokeObj.find(".boostedStat").val("");
+		pokeObj.find(".slowStartStage").val("0");
 		pokeObj.find(".type1").val(pokemon.types[0]);
 		pokeObj.find(".type2").val(pokemon.types[1]);
 		pokeObj.find(".hp .base").val(pokemon.bs.hp);
@@ -848,7 +856,12 @@ function setSelectValueIfValid(select, value, fallback) {
 $(".forme").change(function () {
 	var altForme = pokedex[$(this).val()],
 		container = $(this).closest(".info-group").siblings(),
-		fullSetName = container.find(".select2-chosen").first().text(),
+		// Prefer the .set-selector's actual value: loadSet() sets it before firing change()
+		// and only updates the visible .select2-chosen label afterward, so when this handler
+		// runs via showFormes() during a set load, .select2-chosen still holds the PREVIOUS
+		// mon's name -> wrong pokemonName -> isAltForme misfires and wipes the set's ability.
+		fullSetName = (container.find(".set-selector").val()
+			|| container.find(".select2-chosen").first().text()),
 		pokemonName = fullSetName.substring(0, fullSetName.indexOf(" (")),
 		setName = fullSetName.substring(fullSetName.indexOf("(") + 1, fullSetName.lastIndexOf(")"));
 
@@ -872,8 +885,8 @@ $(".forme").change(function () {
 		container.find(".ability").val(altForme.abilities[0]);
 	} else if (greninjaSet) {
 		$(this).parent().find(".ability");
-	} else if (chosenSet) {
-		container.find(".abilities").val(chosenSet.ability);
+	} else if (chosenSet && chosenSet.ability) {
+		container.find(".ability").val(chosenSet.ability);
 	}
 	var forcedTeraType = getForcedTeraType($(this).val());
 	if (forcedTeraType) {
@@ -961,6 +974,7 @@ function createPokemon(pokeInfo) {
 			gender: set.gender ? getGender(set.gender) : "N",
 			ability: set.ability,
 			abilityOn: true,
+			slowStartStage: 1,   // preset/opponent preview: assume worst-case turn 1 (50%), matches old flat abilityOn:true behavior
 			item: set.item && typeof set.item !== "undefined" && (set.item === "Eviolite" || set.item.indexOf("ite") < 0) ? set.item : "",
 			nature: set.nature,
 			ivs: ivs,
@@ -1014,6 +1028,7 @@ function createPokemon(pokeInfo) {
 			level: ~~pokeInfo.find(".level").val(),
 			ability: ability,
 			abilityOn: pokeInfo.find(".abilityToggle").is(":checked"),
+			slowStartStage: parseInt(pokeInfo.find(".slowStartStage").val()) || 0,
 			item: item,
 			gender: pokeInfo.find(".gender").is(":visible") ? getGender(pokeInfo.find(".gender").val()) : "N",
 			nature: pokeInfo.find(".nature").val(),
@@ -1859,12 +1874,18 @@ function applyIconColors() {
 	var speedBorders = $("#speedBorders").prop("checked");
 	var damageColors = $("#damageColors").prop("checked");
 	if (!(speedBorders || damageColors)) return;
-	var enemy = createPokemon($("#p2"));
-	var field = createField();
-	var enemyField = field.clone().swap();
+	var enemyTemplate = createPokemon($("#p2"));
+	var baseField = createField();
 	$(".team-box .pokemon-icon").each(function() {
 		var set = $(this).attr("data-set");
 		var mon = createPokemon(set);
+		// Fresh enemy + field for every icon. calculateAllMoves() runs checkStatBoost(), which
+		// mutates the Pokemon it is handed (Intimidate, Download, Intrepid Sword, etc.), so a
+		// shared enemy accumulates stat changes across icons and the colours flicker with
+		// team/box ordering. Cloning per icon keeps every row independent.
+		var enemy = enemyTemplate.clone();
+		var field = baseField.clone();
+		var enemyField = field.clone().swap();
 		var calculation = calculateAllMoves(gen, mon, field, enemy, enemyField);
 		mon = calculation[0][0].attacker;
 		enemy = calculation[1][0].attacker;

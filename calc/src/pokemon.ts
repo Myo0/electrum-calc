@@ -19,6 +19,7 @@ export class Pokemon implements State.Pokemon {
   gender?: I.GenderName;
   ability?: I.AbilityName;
   abilityOn?: boolean;
+  slowStartStage?: number;
   isDynamaxed?: boolean;
   dynamaxLevel?: number;
   isSaltCure?: boolean;
@@ -63,6 +64,7 @@ export class Pokemon implements State.Pokemon {
     this.gender = options.gender || this.species.gender || 'M';
     this.ability = options.ability || this.species.abilities?.[0] || undefined;
     this.abilityOn = !!options.abilityOn;
+    this.slowStartStage = options.slowStartStage || 0;
 
     this.isDynamaxed = !!options.isDynamaxed;
     this.dynamaxLevel = this.isDynamaxed
@@ -168,6 +170,7 @@ export class Pokemon implements State.Pokemon {
       level: this.level,
       ability: this.ability,
       abilityOn: this.abilityOn,
+      slowStartStage: this.slowStartStage,
       isDynamaxed: this.isDynamaxed,
       dynamaxLevel: this.dynamaxLevel,
       isSaltCure: this.isSaltCure,

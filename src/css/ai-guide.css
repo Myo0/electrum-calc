@@ -26,6 +26,28 @@ label.btn[for="ai"] {
     padding: 0.15em 0 0.15em 0.5em;
     border-left: 4px solid #009FFF;
     font-weight: 700;
+    cursor: pointer;
+    user-select: none;
+}
+
+/* disclosure marker for collapsible sections */
+#ai-wrapper h2.ai-section::before {
+    content: "\25be"; /* down triangle */
+    display: inline-block;
+    width: 1em;
+    margin-right: 0.25em;
+    font-size: 0.8em;
+    opacity: 0.6;
+}
+#ai-wrapper h2.ai-section.collapsed::before {
+    content: "\25b8"; /* right triangle */
+}
+#ai-wrapper h2.ai-section:focus-visible {
+    outline: 2px solid #009FFF;
+    outline-offset: 2px;
+}
+#ai-wrapper h2.ai-section.collapsed + .ai-section-body {
+    display: none;
 }
 
 #ai-wrapper h3.ai-sub {

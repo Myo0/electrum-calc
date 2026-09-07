@@ -394,6 +394,13 @@
                         <label for="abilityL1">Ability</label>
                         <select class="ability terrain-trigger calc-trigger" id="abilityL1"></select>
                         <input hidden type="checkbox" title= "Is this ability active?" class="abilityToggle calc-trigger">
+                        <select hidden aria-label="Slow Start stage" title="How many turns since switching in? (Electrum: Slow Start ramps up gradually)" class="slowStartStage calc-trigger">
+                            <option value="0">Not active</option>
+                            <option value="1">Turn 1 (50%)</option>
+                            <option value="2">Turn 2 (62.5%)</option>
+                            <option value="3">Turn 3 (75%)</option>
+                            <option value="4">Turn 4 (87.5%)</option>
+                        </select>
                         <select hidden aria-label="Allies fainted" class="alliesFainted calc-trigger">
                             <option value="0">Zero allies fainted</option>
                             <option value="1">One ally fainted</option>
@@ -1261,6 +1268,13 @@
                         <label for="abilityR1">Ability</label>
                         <select class="ability terrain-trigger calc-trigger" id="abilityR1"></select>
                         <input hidden type="checkbox" title= "Is this ability active?" class="abilityToggle calc-trigger">
+                            <select hidden aria-label="Slow Start stage" title="How many turns since switching in? (Electrum: Slow Start ramps up gradually)" class="slowStartStage calc-trigger">
+                                <option value="0">Not active</option>
+                                <option value="1">Turn 1 (50%)</option>
+                                <option value="2">Turn 2 (62.5%)</option>
+                                <option value="3">Turn 3 (75%)</option>
+                                <option value="4">Turn 4 (87.5%)</option>
+                            </select>
                             <select hidden aria-label="Allies fainted" class="alliesFainted calc-trigger">
                                 <option value="0">Zero allies fainted</option>
                                 <option value="1">One ally fainted</option>
@@ -1615,6 +1629,7 @@
                     <input class="visually-hidden" type="radio" name="filter" value="species" id="species" /><label class="btn btn-mid" for="species">Pok&eacute;mon</label>
                     <input class="visually-hidden" type="radio" name="filter" value="moves" id="moves" /><label class="btn btn-mid" for="moves">Moves</label>
                     <input class="visually-hidden" type="radio" name="filter" value="abilities" id="abilities" /><label class="btn btn-mid" for="abilities">Abilities</label>
+                    <input class="visually-hidden" type="radio" name="filter" value="items" id="items" /><label class="btn btn-mid" for="items">Items</label>
                     <input class="visually-hidden" type="radio" name="filter" value="locations" id="locations" /><label class="btn btn-mid btn-right" for="locations">Locations</label>
                 </div>
                 <input class="dex-searchbar" type="text" placeholder="Search..." />
@@ -2050,10 +2065,14 @@
         <p class="rule"><span class="cond">U-turn / Volt Switch / Flip Turn</span>
         <span class="pts minus">&minus;10</span> if the AI can KO, <span class="pts minus">&minus;8</span> if the
         target is below 30% HP, <span class="pts minus">&minus;8</span> if it's the last mon,
-        <span class="pts minus">&minus;10</span> if the AI has +Attack / +Special Attack boosts;
-        <span class="pts plus">+8</span> if the AI's best damage is under 30% of the target's HP,
-        <span class="pts plus">+8</span> if the AI is faster, about to be KO'd, has a switch, and the target has no
-        priority move</p>
+        <span class="pts minus">&minus;10</span> if the AI has +Attack / +Special Attack boosts.
+        Then, if the AI's best damage is under 30% of the target's HP <i>or</i> the AI is faster, about to be
+        KO'd, has a switch, and the target has no priority move, the pivot is rewarded only when a benched mon
+        is a genuinely good switch-in: it must keep over 20% HP and take under 25% of its max HP from the
+        target's strongest move, and then <span class="pts plus">+8</span> if it also outspeeds the target and
+        OHKOs it, <span class="pts plus">+7</span> if it deals &ge;50% of the target's remaining HP,
+        <span class="pts plus">+6</span> if it simply deals more than it takes. Nothing if no benched mon
+        clears that bar &mdash; the AI just attacks instead of pivoting</p>
         <p class="rule"><span class="cond">U-turn / Volt Switch / Flip Turn from a base-form Palafin with Zero to
         Hero</span> <span class="pts plus">+15</span> if the pivot connects (not walled by a type or absorb
         immunity) and Palafin either moves first or is trapped; the fastest route to Hero Form. If the

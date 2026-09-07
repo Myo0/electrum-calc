@@ -10,7 +10,7 @@ const classes = "species move location item ability type category nature";
 const trappingAbilities = ["shadowtag", "arenatrap", "magnetpull"];
 const teleportingMoves = ["teleport"];
 const roaringMoves = ["whirlwind", "roar"];
-const selfKoMoves = ["selfdestruct", "explosion", "memento"];
+const selfKoMoves = ["selfdestruct", "explosion", "memento", "mistyexplosion"];
 const recoilMoves = ["doubleedge", "hyperbeam", "takedown", "thrash", "skyattack", "outrage", "overheat", "volttackle", "blastburn", "eruption", "hydrocannon", "superpower", "waterspout", "bravebird", "flareblitz", "headsmash", "woodhammer", "dracometeor", "roaroftime", "closecombat", "gigaimpact", "wildcharge", "solidplant"];
 const trappingMoves = ["wrap", "submission", "firespin", "meanlook", "twister", "whirlpool", "swallow", "sandtomb", "block"];
 
@@ -179,8 +179,28 @@ function loadDexEntry(entryID) {
                         case "Ice Rock":
                             evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> when leveled up near a Ice Rock (on <span data-target=\"location/route217\">Route 217</span>)`
                             break;
+                        case "Level (Day)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} during the day`
+                            break;
+                        case "Level (Night)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} at night`
+                            break;
+                        case "Level (Dusk)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} between 5:00 and 5:59 PM`
+                            break;
+                        case "Level (Rain)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} while it is raining or in fog`
+                            break;
+                        case "Level (Amped)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} with an Amped-form nature`
+                            break;
+                        case "Level (Low Key)":
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span> at level ${evo.extra} with a Low Key-form nature`
+                            break;
                         default:
-                            evoMethod += evo.method;
+                            evoMethod += `Evolves from <span data-target=\"species/${species.prevo}\">${SPECIES[species.prevo].name}</span>`
+                                + (/^\d+$/.test(String(evo.extra)) ? ` at level ${evo.extra}` : "")
+                                + (evo.method ? ` (${evo.method})` : "")
                             break;
                     }
                     evoMethod += "<br />";
@@ -206,13 +226,18 @@ function loadDexEntry(entryID) {
             if ((baseSpecies.formes || []).length) {
                 formes = baseSpecies.formes.filter(x => SPECIES[x]).map(x => `<span class="forme" data-target="species/${x}"><img src="/img/dex/icon/species/${x}.png">${x == species.id ? `<b>${SPECIES[x].name}</b>` : SPECIES[x].name}</span>`).join("");
             }
+            var numToId = dexNumToId();
+            var prevId = numToId[species.num - 1] || "";
+            var nextId = numToId[species.num + 1] || "";
             var html = `
+                ${prevId ? `<button class="dex-nav dex-nav-prev" data-target="species/${prevId}" title="#${SPECIES[prevId].num} ${SPECIES[prevId].name}">&lsaquo;</button>` : ""}
+                ${nextId ? `<button class="dex-nav dex-nav-next" data-target="species/${nextId}" title="#${SPECIES[nextId].num} ${SPECIES[nextId].name}">&rsaquo;</button>` : ""}
             <div class="info">
                 <div class="sprite" role="img" aria-label="${species.name}" style="background-image:url(img/dex/large/species/${species.id}.png)"></div>
                 <span class="name">${species.name}</span>
                 <span class="types">${species.types.map(x => `<img src="img/dex/large/types/${x}.png" data-target="type/${x}">`).join("")}</span>
                 ${!species.hideFromList && !DEX_AVAILABLE[species.id] ? `<span class="note">This Pokémon cannot be obtained.</span>` : ``}
-                <span class="abilities">Abilities: ${abilities.map(x => `<span data-target="ability/${x.id}">${x.name}</span>`).join(", ")}</span>
+                <span class="abilities">Abilities: ${abilities.map(x => `<span class="${x.id === species.hiddenAbility ? "ha" : ""}" data-target="ability/${x.id}">${x.name}${x.id === species.hiddenAbility ? " (Hidden)" : ""}</span>`).join(", ")}</span>
                 <span class="genderRatio">Gender: ${species.genderRatio}</span>
                 <span class="growthRate">Experience Group: ${species.growthRate}</span>
                 <span class="catchRate">Catch Rate: ${species.catchRate}<!--<br /><span class="catchRate-hint">(${Math.round(species.catchRate / 3 * 10) / 10}% with a <span data-target="item/pokeball">Poké Ball</span> at full HP)</span>--></span>
@@ -248,12 +273,12 @@ function loadDexEntry(entryID) {
                     var data = "", method = "";
                     switch (learnset.method) {
                         case "level":
-                            data = `Lv. ${learnset.level}`;
+                            data = learnset.level == 0 ? "Evo" : `Lv. ${learnset.level}`;
                             method = "Level-up";
                             break;
                         case "prevo":
                             var prevo = SPECIES[learnset.prevo];
-                            data = `Lv. ${learnset.level}`;
+                            data = learnset.level == 0 ? "Evo" : `Lv. ${learnset.level}`;
                             method = `Level-up${prevo ? ` (${prevo.name})` : ""}`;
                             break;
                         case "tm":
@@ -463,7 +488,7 @@ function loadDexEntry(entryID) {
                         var learnset = learnsets[i];
                         switch (learnset.method) {
                             case "level":
-                                data = `Lv. ${learnset.level}`;
+                                data = learnset.level == 0 ? "Evo" : `Lv. ${learnset.level}`;
                                 method = "Level-up";
                                 levelLearnset.push({level: learnset.level, html: `
                                     <li class="move-learnset" data-target="species/${species.id}">
@@ -938,6 +963,23 @@ var _abilCounts = null;
 var GEN_NAMES = ["", "Generation 1", "Generation 2", "Generation 3", "Generation 4", "Generation 5",
     "Generation 6", "Generation 7", "Generation 8", "Generation 9"];
 
+// Electrum dex number (species.num - this ROM uses its own numbering, shifted +50 past national
+// dex #493, not the true National Dex - see extract.mjs's genFromDexNum handling) -> the
+// canonical (non-forme, listed) species id at that number. Used for the species panel's prev/
+// next-dex-number nav buttons.
+var _numToId = null;
+function dexNumToId() {
+    if (!_numToId) {
+        _numToId = {};
+        for (var sid in SPECIES) {
+            var s = SPECIES[sid];
+            if (!s || !s.baseStats || s.hideFromList || s.baseSpecies || !s.num) continue;
+            if (!(s.num in _numToId)) _numToId[s.num] = s.id;
+        }
+    }
+    return _numToId;
+}
+
 if (typeof DEX_AVAILABLE === "undefined") DEX_AVAILABLE = {};
 
 if (typeof DEX_AVAILABLE === "undefined") DEX_AVAILABLE = {};
@@ -1071,6 +1113,28 @@ function abilityRows(term) {
     out.push("</ul>");
     return out.join("") + `<div class="dex-count">${list.length} abilities</div>`;
 }
+function itemRows(term) {
+    // .search is the Showdown-canonical-item allowlist stamped by extract.mjs (extractDex,
+    // "items.js" section) - drops key items / mail / medicine / apricorns / quest items, keeps
+    // held/battle items, berries, mega stones, evolution items, Poke Balls, and TM/HM.
+    var list = Object.keys(ITEMS).filter(x => ITEMS[x].search).map(id => ITEMS[id]);
+    if (term) list = list.filter(i => toID(i.name).indexOf(term) >= 0 || i.id.indexOf(term) >= 0);
+    var sc = DEX_SORT.col, dir = DEX_SORT.dir || 1;
+    list.sort((a, b) => dir * a.name.localeCompare(b.name));
+    var out = ['<ul class="utilichart items">',
+        '<li class="result"><div class="sortrow">' +
+        `<button class="sortcol movenamesortcol${sc === "name" ? " cur" : ""}" data-sort="name">Name</button>` +
+        `<button class="sortcol abilitydescsortcol" disabled>Description</button>` +
+        "</div></li>"];
+    list.forEach(i => out.push(
+        `<li class="result"><a href="#/dex/item/${i.id}" data-target="push">` +
+        `<span class="col iconcol"><img src="/img/dex/icon/items/${i.id}.png" alt="" onerror="this.style.visibility='hidden'"></span> ` +
+        `<span class="col namecol">${i.name}</span> ` +
+        `<span class="col abilitydesccol">${(i.desc || "").replace(/</g, "&lt;")}</span> ` +
+        `</a></li>`));
+    out.push("</ul>");
+    return out.join("") + `<div class="dex-count">${list.length} items</div>`;
+}
 function locationRows(term) {
     var list = Object.keys(LOCATIONS).filter(x => LOCATIONS[x].search).map(id => LOCATIONS[id]);
     if (term) list = list.filter(l => l.id.indexOf(term) >= 0 || l.name.toLowerCase().indexOf(term) >= 0);
@@ -1099,27 +1163,39 @@ function locationRows(term) {
 function searchList(term) {
     if (!term) return `<div class="dex-hint">Type to search Pok&eacute;mon, moves, abilities, items and locations.</div>`;
     var pool = [].concat(
-        Object.keys(SPECIES).slice(1).map(x => "species/" + x),
+        // same restriction speciesRows() applies to the Pokemon tab: drop hidden battle
+        // forms / gen-4 injected slot-forms and anything outside the gen 1-9 range.
+        Object.keys(SPECIES).slice(1).map(x => SPECIES[x]).filter(s => s && s.baseStats && s.gen >= 1 && s.gen <= 9 && !s.hideFromList).map(s => "species/" + s.id),
         Object.keys(MOVES).map(x => "move/" + x),
         Object.keys(ABILITIES).map(x => "ability/" + x),
         Object.keys(ITEMS).filter(x => ITEMS[x].search).map(x => "item/" + x),
+        // same restriction locationRows() applies to the Locations tab: skip areas with no real encounters.
         Object.keys(LOCATIONS).filter(x => LOCATIONS[x].search).map(x => "location/" + x)
     );
-    var hits = pool.filter(t => t.split("/")[1].indexOf(term) >= 0)
-        .sort((a, b) => a.split("/")[1].localeCompare(b.split("/")[1]))
-        .sort((a, b) => (b.split("/")[1].indexOf(term) === 0 ? 1 : 0) - (a.split("/")[1].indexOf(term) === 0 ? 1 : 0))
-        .slice(0, 300);
-    var out = ['<ul class="utilichart">'];
-    hits.forEach(t => {
+    function renderHit(t) {
         var ns = t.split("/")[0], id = t.split("/")[1], s;
-        if (ns === "species") { s = SPECIES[id]; out.push(`<li class="result"><a href="#/dex/${t}" data-target="push">${numAvail(id)}<span class="col iconcol"><img src="/img/dex/icon/species/${id}.png" alt="" onerror="this.style.visibility='hidden'"></span> <span class="col pokemonnamecol">${s.name}</span> <span class="col typecol">${(s.types || []).map(typeIcon).join("")}</span></a></li>`); }
-        else if (ns === "move") { s = MOVES[id]; out.push(`<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col movenamecol">${s.name}</span> <span class="col typecol">${typeIcon(s.type)}${catIcon(s.category)}</span> <span class="col movedesccol">${s.basePower > 1 ? s.basePower + " BP" : "Status"}</span></a></li>`); }
-        else if (ns === "ability") out.push(`<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ABILITIES[id].name}</span> <span class="col abilitydesccol">Ability</span></a></li>`);
-        else if (ns === "item") out.push(`<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ITEMS[id].name}</span> <span class="col abilitydesccol">Item</span></a></li>`);
-        else if (ns === "location") out.push(`<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${LOCATIONS[id].name}</span> <span class="col abilitydesccol">Location</span></a></li>`);
+        if (ns === "species") { s = SPECIES[id]; return `<li class="result"><a href="#/dex/${t}" data-target="push">${numAvail(id)}<span class="col iconcol"><img src="/img/dex/icon/species/${id}.png" alt="" onerror="this.style.visibility='hidden'"></span> <span class="col pokemonnamecol">${s.name}</span> <span class="col typecol">${(s.types || []).map(typeIcon).join("")}</span></a></li>`; }
+        if (ns === "move") { s = MOVES[id]; return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col movenamecol">${s.name}</span> <span class="col typecol">${typeIcon(s.type)}${catIcon(s.category)}</span> <span class="col movedesccol">${s.basePower > 1 ? s.basePower + " BP" : "Status"}</span></a></li>`; }
+        if (ns === "ability") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ABILITIES[id].name}</span> <span class="col abilitydesccol">Ability</span></a></li>`;
+        if (ns === "item") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ITEMS[id].name}</span> <span class="col abilitydesccol">Item</span></a></li>`;
+        if (ns === "location") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${LOCATIONS[id].name}</span> <span class="col abilitydesccol">Location</span></a></li>`;
+    }
+    // Grouped by category (own alphabetical block per group), not interleaved -
+    // order mirrors the sub-nav tabs (Pokemon/Moves/Abilities/Locations), Items last since it has no tab of its own.
+    var GROUPS = [["species", "Pokémon"], ["move", "Moves"], ["ability", "Abilities"], ["item", "Items"], ["location", "Locations"]];
+    var matched = pool.filter(t => t.split("/")[1].indexOf(term) >= 0);
+    var out = ['<ul class="utilichart">'], total = 0;
+    GROUPS.forEach(([ns, label]) => {
+        var group = matched.filter(t => t.split("/")[0] === ns)
+            .sort((a, b) => a.split("/")[1].localeCompare(b.split("/")[1]))
+            .sort((a, b) => (b.split("/")[1].indexOf(term) === 0 ? 1 : 0) - (a.split("/")[1].indexOf(term) === 0 ? 1 : 0))
+            .slice(0, 100);
+        if (!group.length) return;
+        out.push(`<li class="result"><h3>${label}</h3></li>`);
+        group.forEach(t => { out.push(renderHit(t)); total++; });
     });
     out.push("</ul>");
-    return out.join("") + `<div class="dex-count">${hits.length} results</div>`;
+    return out.join("") + `<div class="dex-count">${total} results</div>`;
 }
 
 function dexTypeFilterBar() {
@@ -1135,6 +1211,10 @@ function dexTypeFilterBar() {
         var t = $(this).attr("data-type");
         if (!DEX_TYPEF) DEX_TYPEF = new Set();
         if (DEX_TYPEF.has(t)) DEX_TYPEF.delete(t); else DEX_TYPEF.add(t);
+        // dexRender() only redraws .dex-list-body - it never touches the filter chips
+        // themselves, so the "on" (bright/outlined) state has to be applied here directly
+        // or a click never visibly does anything even though the list is filtering correctly.
+        $(this).toggleClass("on", DEX_TYPEF.has(t));
         dexRender();
     });
 }
@@ -1144,6 +1224,7 @@ function dexRender() {
     if (DEX_CAT === "species") html = speciesRows(term);
     else if (DEX_CAT === "moves") html = moveRows(term);
     else if (DEX_CAT === "abilities") html = abilityRows(term);
+    else if (DEX_CAT === "items") html = itemRows(term);
     else if (DEX_CAT === "locations") html = locationRows(term);
     else html = searchList(term);
     var $body = $(".dex-list-body").html(html);
@@ -1192,7 +1273,7 @@ $(document).ready(function () {
         dexTypeFilterBar();
         dexRender();
     });
-    $(".dex-searchbar").attr("placeholder", "Search Pokémon, moves, abilities, encounters…").on("input", function () {
+    $(".dex-searchbar").attr("placeholder", "Search Pokémon, moves, abilities, items, encounters…").on("input", function () {
         DEX_TERM = toID($(this).val());
         dexRender();
     });
