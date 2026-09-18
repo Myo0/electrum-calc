@@ -9874,6 +9874,10 @@ for (const k in ELECTRUM_SPECIES) ELECTRUM[k] = (ELECTRUM_SPECIES as {[n: string
 
 export const SPECIES = [{}, RBY, GSC, ADV, PK, BW, XY, SM, SS, ELECTRUM];
 
+// Real/unmodified canonical base stats (pre-Electrum), for diffing against hg-engine's actual
+// data to auto-detect hack-side base stat buffs/nerfs -- see extract.mjs's statChanges logic.
+export const VANILLA_SPECIES = SV;
+
 export class Species implements I.Species {
   private readonly gen: I.GenerationNum;
 

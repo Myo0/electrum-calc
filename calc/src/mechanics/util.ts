@@ -101,10 +101,13 @@ export function getFinalSpeed(gen: Generation, pokemon: Pokemon, field: Field, s
   // Pledge swamp would get applied here when implemented
   // speedMods.push(1024);
 
+  // Utility Umbrella suppresses the holder's OWN rain/sun-tied abilities (self-gated).
+  // Sand Rush / Slush Rush are unaffected -- sandstorm/hail/snow aren't touched by the item.
   if ((pokemon.hasAbility('Unburden') && pokemon.abilityOn) ||
-      (pokemon.hasAbility('Chlorophyll') && weather.includes('Sun')) ||
+      (!pokemon.hasItem('Utility Umbrella') && (
+        (pokemon.hasAbility('Chlorophyll') && weather.includes('Sun')) ||
+        (pokemon.hasAbility('Swift Swim') && weather.includes('Rain')))) ||
       (pokemon.hasAbility('Sand Rush') && weather === 'Sand') ||
-      (pokemon.hasAbility('Swift Swim') && weather.includes('Rain')) ||
       (pokemon.hasAbility('Slush Rush') && ['Hail', 'Snow'].includes(weather)) ||
       (pokemon.hasAbility('Surge Surfer') && terrain === 'Electric')
   ) {
@@ -177,8 +180,14 @@ export function checkTeraformZero(pokemon: Pokemon, field: Field) {
 }
 
 export function checkForecast(pokemon: Pokemon, weather?: Weather) {
-  if (pokemon.hasAbility('Forecast') && pokemon.named('Castform')) {
-    switch (weather) {
+  // Electrum: match any Castform forme (`.named()` is an exact match, so it misses
+  // "Castform-Sunny"/"-Rainy"/"-Snowy" when the UI's forme dropdown has one of those selected --
+  // this still needs to run then, e.g. to re-resolve the type from a held Rock item).
+  if (pokemon.hasAbility('Forecast') && pokemon.name.startsWith('Castform')) {
+    // Utility Umbrella: named Bulbapedia exception -- Castform holding it never reacts to real
+    // weather (falls through to the Rock/default branch below, same as no weather at all).
+    const umbrellaWeather = pokemon.hasItem('Utility Umbrella') ? undefined : weather;
+    switch (umbrellaWeather) {
     case 'Sun':
     case 'Harsh Sunshine':
       pokemon.types = ['Fire'];
@@ -192,7 +201,19 @@ export function checkForecast(pokemon: Pokemon, weather?: Weather) {
       pokemon.types = ['Ice'];
       break;
     default:
-      pokemon.types = ['Normal'];
+      // Electrum: no weather driving Castform's form (none active, or Cloud Nine / Air Lock --
+      // this calculator has no notion of the latter, so "no weather selected" covers both) --
+      // Heat/Damp/Icy Rock take over instead. Klutz/Embargo are deliberately not checked (same
+      // as the ROM -- this isn't treated as a suppressible "held item effect").
+      if (pokemon.hasItem('Heat Rock')) {
+        pokemon.types = ['Fire'];
+      } else if (pokemon.hasItem('Damp Rock')) {
+        pokemon.types = ['Water'];
+      } else if (pokemon.hasItem('Icy Rock')) {
+        pokemon.types = ['Ice'];
+      } else {
+        pokemon.types = ['Normal'];
+      }
     }
   }
 }

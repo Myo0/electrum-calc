@@ -237,6 +237,10 @@ window.DexSpriteVM = (function () {
 
   // ---- single-loop driver -------------------------------------------------
   var raf = 0, cur = null;
+  // Returning to a hidden tab: drop the stale timestamp so the first frame back starts clean.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && cur) cur.last = null;
+  });
   // The VM is a 60Hz-per-tick port, but the transform programs read a lot faster on a
   // small static panel sprite than they do in a battle scene. SLOWDOWN stretches each VM
   // tick over N real frames (2 = half speed). The 3s post-settle hold stays real-time.
@@ -285,7 +289,13 @@ window.DexSpriteVM = (function () {
     var c = cur;
     if (!c.el.isConnected) { stop(); return; }
     if (c.last === null) c.last = t;
-    c.acc += (t - c.last); c.last = t;
+    // A backgrounded tab (or a laptop sleeping, a long GC pause, devtools opening) pauses
+    // requestAnimationFrame; on return `t - c.last` can be many seconds. Cap the per-frame
+    // delta so the animation resumes smoothly instead of fast-replaying the whole backlog.
+    var frameDelta = t - c.last;
+    c.last = t;
+    if (frameDelta > TICK * 4) frameDelta = TICK * 4;
+    c.acc += frameDelta;
 
     var g = 0;
     while (c.acc >= TICK && g++ < 12) {

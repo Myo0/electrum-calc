@@ -239,15 +239,24 @@ export function calculateSMSSSV(
 
   let type = move.type;
   if (move.originalName === 'Weather Ball') {
-    const holdingUmbrella = attacker.hasItem('Utility Umbrella');
-    type =
-      // Electrum: Mega Sol's personal Sun makes Weather Ball Fire-type for the holder.
-      (attacker.hasAbility('Mega Sol') || field.hasWeather('Sun', 'Harsh Sunshine')) &&
-        !holdingUmbrella ? 'Fire'
-      : field.hasWeather('Rain', 'Heavy Rain') && !holdingUmbrella ? 'Water'
-      : field.hasWeather('Sand') ? 'Rock'
-      : field.hasWeather('Hail', 'Snow') ? 'Ice'
-      : 'Normal';
+    // `.named()` is an exact match and misses "Castform-Sunny" etc. when the UI's forme dropdown
+    // has a weather forme selected directly -- use startsWith so this still applies then too.
+    if (attacker.hasAbility('Forecast') && attacker.name.startsWith('Castform')) {
+      // Electrum: Weather Ball reads Castform's current form/type directly (already resolved by
+      // checkForecast() from either real weather or a held Heat/Damp/Icy Rock), not real weather
+      // independently -- mirrors the ROM's GetCastformWeatherBallOverride().
+      type = attacker.types[0];
+    } else {
+      const holdingUmbrella = attacker.hasItem('Utility Umbrella');
+      type =
+        // Electrum: Mega Sol's personal Sun makes Weather Ball Fire-type for the holder.
+        (attacker.hasAbility('Mega Sol') || field.hasWeather('Sun', 'Harsh Sunshine')) &&
+          !holdingUmbrella ? 'Fire'
+        : field.hasWeather('Rain', 'Heavy Rain') && !holdingUmbrella ? 'Water'
+        : field.hasWeather('Sand') ? 'Rock'
+        : field.hasWeather('Hail', 'Snow') ? 'Ice'
+        : 'Normal';
+    }
     desc.weather = field.weather;
     desc.moveType = type;
   } else if (move.named('Judgment') && attacker.item && attacker.item.includes('Plate')) {
@@ -487,6 +496,10 @@ export function calculateSMSSSV(
       (move.hasType('Grass') && defender.hasAbility('Sap Sipper')) ||
       (move.hasType('Fire') && defender.hasAbility('Flash Fire', 'Well-Baked Body')) ||
       (move.hasType('Water') && defender.hasAbility('Dry Skin', 'Storm Drain', 'Water Absorb')) ||
+      // Electrum: Phreatic Eruption (Mega Heatran) -- Water/Ice moves deal no damage. The real
+      // ability also reflects damage/burn onto the attacker (and its ally), but that side isn't
+      // simulated here -- the calc only needs the 0-damage immunity for the defender's own line.
+      ((move.hasType('Water') || move.hasType('Ice')) && defender.hasAbility('Phreatic Eruption')) ||
       (move.hasType('Electric') &&
         defender.hasAbility('Lightning Rod', 'Motor Drive', 'Volt Absorb')) ||
       (move.hasType('Ground') &&
@@ -885,14 +898,21 @@ export function calculateBasePowerSMSSSV(
     basePower = move.bp * (defender.hasStatus('par') ? 2 : 1);
     desc.moveBP = basePower;
     break;
-  case 'Weather Ball':
-    basePower = move.bp * (
-      (field.weather && !field.hasWeather('Strong Winds')) || attacker.hasAbility('Mega Sol')
-        ? 2 : 1);
-    if (field.hasWeather('Sun', 'Harsh Sunshine', 'Rain', 'Heavy Rain') &&
+  case 'Weather Ball': {
+    const castform = attacker.hasAbility('Forecast') && attacker.name.startsWith('Castform');
+    const boosted = castform
+      // Electrum: any non-Normal Castform form doubles Weather Ball's power, including Snowy --
+      // unlike a non-Castform user (only real Hail boosts, not Snow), Castform's Snowy form
+      // always boosts regardless of whether Hail, Snow, or Icy Rock put it there. Mirrors the
+      // ROM's GetCastformWeatherBallOverride().
+      ? attacker.types[0] !== 'Normal'
+      : (field.weather && !field.hasWeather('Strong Winds', 'Snow')) || attacker.hasAbility('Mega Sol');
+    basePower = move.bp * (boosted ? 2 : 1);
+    if (!castform && field.hasWeather('Sun', 'Harsh Sunshine', 'Rain', 'Heavy Rain') &&
       attacker.hasItem('Utility Umbrella')) basePower = move.bp;
     desc.moveBP = basePower;
     break;
+  }
   case 'Terrain Pulse':
     basePower = move.bp * (isGrounded(attacker, field) && field.terrain ? 2 : 1);
     desc.moveBP = basePower;
@@ -1105,7 +1125,10 @@ export function calculateBPModsSMSSSV(
     bpMods.push(6144);
     desc.moveBP = basePower * 1.5;
   } else if (move.named('Solar Beam', 'Solar Blade') &&
-      field.hasWeather('Rain', 'Heavy Rain', 'Sand', 'Hail', 'Snow', 'Fog') &&
+      // Utility Umbrella only shields Solar Beam/Blade from Rain's halving (a rain/sun effect);
+      // Sand/Hail/Snow/Fog still halve it regardless of the attacker's item.
+      (field.hasWeather('Sand', 'Hail', 'Snow', 'Fog') ||
+        (field.hasWeather('Rain', 'Heavy Rain') && !attacker.hasItem('Utility Umbrella'))) &&
       !attacker.hasAbility('Mega Sol')) {
     bpMods.push(2048);
     desc.moveBP = basePower / 2;
@@ -1404,13 +1427,16 @@ export function calculateAtModsSMSSSV(
     atMods.push(2048);
     desc.attackerAbility = attacker.ability;
   } else if (
+    // Utility Umbrella suppresses the holder's OWN weather-tied abilities (self-gated); an ally's
+    // Flower Gift below is unaffected (Bulbapedia: "still affected by its allies' Flower Gift").
+    !attacker.hasItem('Utility Umbrella') && (
     (attacker.hasAbility('Solar Power') &&
      field.hasWeather('Sun', 'Harsh Sunshine') &&
      move.category === 'Special') ||
     (attacker.named('Cherrim') &&
      attacker.hasAbility('Flower Gift') &&
      field.hasWeather('Sun', 'Harsh Sunshine') &&
-     move.category === 'Physical')) {
+     move.category === 'Physical'))) {
     atMods.push(6144);
     desc.attackerAbility = attacker.ability;
     desc.weather = field.weather;
@@ -1514,8 +1540,10 @@ export function calculateAtModsSMSSSV(
   if (
     (attacker.hasAbility('Hadron Engine') && move.category === 'Special' &&
       field.hasTerrain('Electric')) ||
+    // Orichalcum Pulse is an explicit Bulbapedia exception -- it still boosts even if the
+    // attacker holds Utility Umbrella (unlike ordinary weather-tied abilities).
     (attacker.hasAbility('Orichalcum Pulse') && move.category === 'Physical' &&
-      field.hasWeather('Sun', 'Harsh Sunshine') && !attacker.hasItem('Utility Umbrella'))
+      field.hasWeather('Sun', 'Harsh Sunshine'))
   ) {
     atMods.push(5461);
     desc.attackerAbility = attacker.ability;
@@ -1623,6 +1651,7 @@ export function calculateDfModsSMSSSV(
     defender.named('Cherrim') &&
     defender.hasAbility('Flower Gift') &&
     field.hasWeather('Sun', 'Harsh Sunshine') &&
+    !defender.hasItem('Utility Umbrella') &&
     !hitsPhysical
   ) {
     dfMods.push(6144);

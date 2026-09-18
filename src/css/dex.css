@@ -77,7 +77,10 @@
 .utilichart .sortcol.cur[data-dir="desc"]::before { content: "\25BC"; }
 .utilichart .sortcol.cur[data-dir="asc"]::before { content: "\25B2"; }
 .utilichart .abilitydescsortcol { width: 300px; float: left; }
-.utilichart .namecol { width: 132px; }
+/* Vendor's .namecol never sets white-space:nowrap (unlike .pokemonnamecol/.movenamecol), so a
+   long name - e.g. a location name - wraps to a second line instead of truncating. Force it onto
+   one line and add the same ellipsis truncation as the desc columns below. */
+.utilichart .namecol { width: 132px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .utilichart .abilitydesccol { width: 300px; }
 /* Vendor utilichart.css truncates these with overflow:hidden but never sets text-overflow, so a
    cut-off description just stops mid-word with no indicator it was cut. Add the "…" everywhere
@@ -280,7 +283,7 @@
 
                 span {
                     display: block;
-                    height: 32px;
+                    min-height: 32px;
                     margin-right: 4px;
                 }
                 img {
@@ -545,6 +548,112 @@
             font-style: italic;
             color: #999;
         }
+        .location-catch-snippet {
+            margin: 16px 12px 0;
+
+            > .description {
+                display: block;
+                margin: 0 0 6px;
+                font-size: 11pt;
+            }
+            .catch-card {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-start;
+                gap: 10px;
+                border: 1px solid #AAAAAA;
+                border-radius: 5px;
+                padding: 10px;
+                background-color: var(--fieldset-color);
+
+                &.dead {
+                    background-color: rgba(255, 0, 0, 0.144);
+                }
+                .sprite {
+                    /* same 160x80 two-frame HGSS sheet convention as the species detail panel's
+                       sprite (dex-sprite-vm.js drives transform + frame-swap the same way) */
+                    flex: 0 0 auto;
+                    width: 80px;
+                    height: 80px;
+                    background-repeat: no-repeat;
+                    background-size: 200% 100%;
+                    background-position: 0% 0%;
+                    image-rendering: pixelated;
+                    transform-origin: 50% 100%;
+                    will-change: transform;
+                }
+                .catch-info, .catch-moves {
+                    border-collapse: collapse;
+                    font-size: 9.5pt;
+
+                    th {
+                        text-align: right;
+                        font-weight: normal;
+                        color: #999;
+                        padding: 1px 8px 1px 0;
+                        white-space: nowrap;
+                    }
+                    td {
+                        text-align: left;
+                        padding: 1px 0;
+                    }
+                    .nickname {
+                        color: #999;
+                    }
+                    .boosted {
+                        color: #FF5A5A;
+                    }
+                    .nerfed {
+                        color: #009FFF;
+                    }
+                }
+                .catch-moves {
+                    flex-basis: 100%;
+                    margin-top: 4px;
+                    border-collapse: separate;
+                    border-spacing: 0 2px;
+                    width: 100%;
+
+                    tr {
+                        height: 26px;
+                    }
+                    td {
+                        border-top: 1px solid #929292;
+                        border-bottom: 1px solid #929292;
+                    }
+                    .move-name {
+                        width: 100%;
+                        padding-left: 8px;
+                        font-size: 8.5pt;
+                        font-weight: normal;
+                        border-left: 1px solid #929292;
+                        border-radius: 5px 0 0 5px;
+                    }
+                    .type, .category {
+                        width: 36px;
+                        text-align: center;
+
+                        img {
+                            display: block;
+                            margin: 0 auto;
+                            width: 32px;
+                            height: 14px;
+                        }
+                    }
+                    .basePower, .accuracy, .powerPoints {
+                        width: 30px;
+                        padding-left: 4px;
+                        font-size: 8pt;
+                        text-align: center;
+                    }
+                    .powerPoints {
+                        padding-right: 6px;
+                        border-right: 1px solid #929292;
+                        border-radius: 0 5px 5px 0;
+                    }
+                }
+            }
+        }
     }
     .list {
         .results {
@@ -676,9 +785,58 @@
             padding-right: 5px;
             font-size: 12pt;
         }
+        .boost-note {
+            display: block;
+            margin: 16px 12px 0;
+            padding: 8px 10px;
+            font-size: 11pt;
+            border: 1px solid #929292;
+            border-left: 4px solid #c8802a;
+            border-radius: 4px;
+            background-color: rgba(200, 128, 42, 0.12);
+        }
     }
     .list {
         .results {
+            .boost-move {
+                .name {
+                    width: 150px;
+                    padding-top: 6px;
+                    padding-left: 5px;
+                }
+                .type, .category {
+                    width: 30px;
+                    img {
+                        transform: translate(0px, 6px);
+                    }
+                }
+                .basePower, .boosted {
+                    width: 40px;
+                    padding-top: 7px;
+                    font-size: 10pt;
+                    text-align: center;
+                }
+                .boosted {
+                    font-weight: bold;
+                }
+                .arrow {
+                    width: 20px;
+                    padding-top: 7px;
+                    text-align: center;
+                    color: #929292;
+                }
+            }
+            .boost-move-head {
+                border-color: transparent;
+
+                .name, .basePower, .boosted {
+                    font-weight: bold;
+                    padding-top: 4px;
+                }
+            }
+            .boost-move-head:hover {
+                background-color: transparent;
+            }
             .ability-pokemon {
                 .data {
                     width: 30px;

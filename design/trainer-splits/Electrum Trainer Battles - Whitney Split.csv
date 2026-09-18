@@ -1,106 +1,142 @@
 x,Azalea Town,,,,,
-Name,Rival Silver (Player chose Rowlet),,,,,
+Name,Rival Silver (Player chose Fennekin),,,,,
 Pokémon,,,,,,
-,Golbat,Grovyle,Hitmonlee,Basculin,Krokorok,Monferno
-Level,27,28,28,28,27,29
-Held Item,Focus Sash,Miracle Seed,Sitrus Berry,Lum Berry,Soft Sand,Salac Berry
-Ability,Inner Focus,Overgrow,Unburden,Adaptability,Intimidate,Iron Fist
-Nature,Lonely,Lonely,Adamant,Hasty,Jolly,Adamant
+,Staravia,Monferno,Dubwool,Dipplin,Metang,Marshtomp
+Level,23,22,22,22,23,24
+Held Item,Muscle Band,Life Orb,Sitrus Berry,Clear Amulet,Starf Berry,Rindo Berry
+Ability,Reckless,Iron Fist,Fluffy,Gooey,Clear Body,Torrent
+Nature,Adamant,Jolly,Careful,Quiet,Adamant,Adamant
 Status,,,,,,
-Moves,Dual Wingbeat,Giga Drain,Brick Break,Scald,Crunch,Fire Punch
-,Toxic,Vacuum Wave,Blaze Kick,Crunch,Stomping Tantrum,Brick Break
-,Venoshock,Thunder Punch,Rock Slide,Body Slam,Brick Break,Mach Punch
-,Giga Drain,X-Scissor,Knock Off,Ice Beam,Thunder Fang,Thunder Punch
-Name,Rival Silver (Player chose Chimchar),,,,,
+Moves,Take Down,Fire Punch,Body Slam,Giga Drain,Iron Head,Waterfall
+,Drill Peck,Drain Punch,Double Kick,Dragon Breath,Natural Gift,Stomping Tantrum
+,U-turn,Thunder Punch,Wild Charge,Gyro Ball,Rock Slide,Ice Punch
+,Tailwind,Mach Punch,Cotton Guard,Growth,Rock Smash,Sand Tomb
+Name,Rival Silver (Player chose Mudkip),,,,,
 Pokémon,,,,,,
-,Golbat,Quilava,Gurdurr,Hisuian Electrode,Krokorok,Frogadier
-Level,27,28,28,28,27,29
-Held Item,Focus Sash,Charcoal,Flame Orb,Wise Glasses,Soft Sand,Expert Belt
-Ability,Inner Focus,Blaze,Guts,Aftermath,Intimidate,Protean
-Nature,Lonely,Mild,Adamant,Naughty,Jolly,Lonely
+,Fletchinder,Drizzile,Solrock,Donphan,Drakloak,Bayleef
+Level,23,22,22,22,23,24
+Held Item,Charti Berry,Wise Glasses,Weakness Policy,Soft Sand,Sitrus Berry,Life Orb
+Ability,Gale Wings,Torrent,Levitate,Battle Armor,Clear Body,Overgrow
+Nature,Adamant,Modest,Jolly,Jolly,Adamant,Modest
 Status,,,,,,
-Moves,Dual Wingbeat,Lava Plume,Brick Break,Explosion,Crunch,Waterfall
-,Toxic,Wild Charge,Mach Punch,Discharge,Stomping Tantrum,Mud Shot
-,Venoshock,Body Slam,Facade,Giga Drain,Brick Break,Ice Punch
-,Giga Drain,Zen Headbutt,Ice Punch,Volt Switch,Thunder Fang,Rock Slide
-Name,Rival Silver (Player chose Froakie),,,,,
+Moves,Dual Wingbeat,Scald,Rock Slide,Bulldoze,Shadow Claw,Energy Ball
+,Temper Flare,Hidden Power Ice,Psycho Cut,Smart Strike,Dragon Claw,Hyper Voice
+,U-turn,Mud Shot,Stomping Tantrum,Rock Slide,Sucker Punch,Hidden Power Ground
+,Tailwind,U-turn,Hypnosis,Ice Shard,Dragon Dance,Leech Seed
+Name,Rival Silver (Player chose Chikorita),,,,,
 Pokémon,,,,,,
-,Golbat,Drednaw,Sawk,Magmar,Krokorok,Dartrix
-Level,27,28,28,28,27,29
-Held Item,Focus Sash,Rindo Berry,Salac Berry,Lum Berry,Soft Sand,Sitrus Berry
-Ability,Inner Focus,Strong Jaw,Sturdy,Flame Body,Intimidate,Long Reach
-Nature,Lonely,Adamant,Adamant,Serious,Jolly,Hardy
+,Golbat,Grovyle,Absol,Gyarados,Gabite,Braixen
+Level,22,22,22,22,23,24
+Held Item,Poison Barb,Miracle Seed,Sitrus Berry,Lum Berry,Leftovers,Charcoal
+Ability,Inner Focus,Overgrow,Super Luck,Intimidate,Rough Skin,Blaze
+Nature,Adamant,Rash,Jolly,Hasty,Adamant,Timid
 Status,,,,,,
-Moves,Dual Wingbeat,Razor Shell,Reversal,Fire Punch,Crunch,Giga Drain
-,Toxic,Jaw Lock,Brick Break,Scorching Sands,Stomping Tantrum,Air Slash
-,Venoshock,Ice Fang,Thunder Punch,Psychic,Brick Break,Shadow Claw
-,Giga Drain,Bulldoze,Retaliate,Knock Off,Thunder Fang,Shadow Sneak
+Moves,Dual Wingbeat,Giga Drain,Bite,Dive,Dragon Claw,Flamethrower
+,Poison Fang,X-Scissor,Slash,Bite,Stomping Tantrum,Psyshock
+,U-turn,Vacuum Wave,Quick Attack,Ice Fang,Fire Fang,Grass Knot
+,Tailwind,Endeavor,Focus Energy,Flail,Protect,Hypnosis
 ,Route 34,,,,,
 Name,Youngster Samuel,,,,,
 Pokémon,,,,,,
-,Boltund,Wugtrio,Alolan Sandslash,Dugtrio,,
-Level,27,28,28,27,,
+,Boltund,Wugtrio,Alolan Sandshrew,Hippopotas,,
+Level,24,24,23,23,,
 Held Item,Magnet,Mystic Water,Occa Berry,Soft Sand,,
-Ability,Strong Jaw,Gooey,Snow Cloak,Arena Trap,,
+Ability,Strong Jaw,Gooey,Snow Cloak,Strong Jaw,,
 Nature,Jolly,Adamant,Adamant,Adamant,,
 Status,,,,,,
-Moves,Thunder Fang,Triple Dive,Icicle Spear,Stomping Tantrum,,
-,Crunch,Stomping Tantrum,Iron Head,Rock Slide,,
-,Fire Fang,Foul Play,Rock Slide,Sucker Punch,,
-,Attract,Aqua Jet,Swords Dance,Swords Dance,,
+Moves,Thunder Fang,Triple Dive,Icicle Spear,Earthquake,,
+,Crunch,Stomping Tantrum,Iron Head,Crunch,,
+,Fire Fang,Foul Play,Rock Slide,Fire Fang,,
+,Attract,Aqua Jet,Swords Dance,Strength,,
 Name,PKMN Ranger Ian,,,,,
 Pokémon,,,,,,
-,Lunatone,Sunflora,Swalot,Gastrodon,Heatmor,
-Level,28,29,28,28,28,
+,Lunatone,Sunflora,Swalot,Barboach,Heatmor,
+Level,23,24,22,23,23,
 Held Item,Sitrus Berry,Sitrus Berry,Black Sludge,Rindo Berry,Sitrus Berry,
-Ability,Levitate,Solar Power,Liquid Ooze,Storm Drain,White Smoke,
+Ability,Levitate,Solar Power,Liquid Ooze,Oblivious,White Smoke,
 Nature,Modest,Modest,Quirky,Brave,Bashful,
 Status,,,,,,
 Moves,Psyshock,Giga Drain,Sludge Bomb,Waterfall,Fire Punch,
 ,Power Gem,Sludge Bomb,Fire Punch,Rock Slide,Scorching Sands,
 ,Icy Wind,Hidden Power Rock,Body Slam,Earth Power,Drain Punch,
-,Moonlight,Sunny Day,Bullet Seed,Yawn,Belch,
+,Moonlight,Sunny Day,Bullet Seed,Blizzard,Belch,
+Name,PKMN Trainer Lyra/Ethan [CHOSE FENNEKIN],,,,,
+Pokémon,,,,,,
+,Raboot,Kadabra,Rhydon,Bayleef,Corvisquire,Azumarill
+Level,24,23,23,24,23,25
+Held Item,Clear Amulet,Colbur Berry,Sitrus Berry,Light Clay,Sharp Beak,Sitrus Berry
+Ability,Libero,Inner Focus,Reckless,Overgrow,Unnerve,Huge Power
+Nature,Adamant,Timid,Adamant,Mild,Adamant,Adamant
+Status,,,,,,
+Moves,Blaze Kick,Expanding Force,Rock Tomb,Energy Ball,Dual Wingbeat,Waterfall
+,Double Kick,HP Fighting,Bulldoze,Return,Steel Wing,Play Rough
+,Bounce,Shadow Ball,Take Down,Reflect,Quick Attack,Jet Punch
+,U-turn,Calm Mind,Roar,Light Screen,Swagger,Dig
+Name,PKMN Trainer Lyra/Ethan [CHOSE MUDKIP],,,,,
+Pokémon,,,,,,
+,Brionne,Roselia,Magneton,Braixen,Shelgon,Azumarill
+Level,24,23,23,24,23,25
+Held Item,Lum Berry,Wise Glasses,Salac Berry,Charcoal,Leftovers,Sitrus Berry
+Ability,Torrent,Technician,Sturdy,Blaze,Shell Armor,Huge Power
+Nature,Modest,Timid,Modest,Timid,Careful,Adamant
+Status,,,,,,
+Moves,Scald,Magical Leaf,Shock Wave,Flamethrower,Dragon Claw,Waterfall
+,Ice Beam,Acid Spray,Mirror Shot,Psyshock,Zen Headbutt,Play Rough
+,Icy Wind,Swift,Tri-Attack,Mud Shot,Body Slam,Jet Punch
+,Sing,Attract,Magnet Rise,Will-O-Wisp,Protect,Dig
+Name,PKMN Trainer Lyra/Ethan [CHOSE CHIKORITA],,,,,
+Pokémon,,,,,,
+,Grotle,Magmar,Altaria,Marshtomp,Klefki,Azumarill
+Level,24,23,23,24,23,25
+Held Item,Muscle Band,Lum Berry,Sitrus Berry,Rindo Berry,Pixie Plate,Sitrus Berry
+Ability,Thick Fat,Flame Body,Fluffy,Torrent,Prankster,Huge Power
+Nature,Adamant,Hasty,Rash,Adamant,Modest,Adamant
+Status,,,,,,
+Moves,Seed Bomb,Fire Punch,Dragon Pulse,Waterfall,Draining Kiss,Waterfall
+,Sand Tomb,Brick Break,Dual Wingbeat,Dig,Mirror Shot,Play Rough
+,Crunch,Scorching Sands,Sing,Ice Punch,Foul Play,Jet Punch
+,Leech Seed,Will-O-Wisp,Roost,Rock Tomb,Thunder Wave,Dig
 Name,Policeman Keith,,,,,
 Pokémon,,,,,,
-,Manectric,Mabosstiff,Midnight Lycanroc,Linoone,,
-Level,28,29,28,28,,
-Held Item,Magnet,Lum Berry,Hard Stone,Sitrus Berry,,
+,Manectric,Maschiff,Midnight Lycanroc,Linoone,,
+Level,24,24,24,23,,
+Held Item,Magnet,Lum Berry,Lum Berry,Sitrus Berry,,
 Ability,Intimidate,Intimidate,Vital Spirit,Guts,,
 Nature,Naive,Jolly,Jolly,Jolly,,
 Status,,,,Burned,,
-Moves,Discharge,Crunch,Accelerock,Facade,,
+Moves,Discharge,Crunch,Accelerock,Body Slam,,
 ,Crunch,Retaliate,Rock Slide,Seed Bomb,,
 ,Hidden Power Ice,Dig,Brick Break,Pursuit,,
 ,Quick Attack,Thunder Fang,Thunder Fang,Quick Attack,,
 Name,Ruin Maniac Todd,,,,,
 Pokémon,,,,,,
-,Clodsire,Solrock,Perrserker,Donphan,,
-Level,28,28,29,28,,
-Held Item,Black Sludge,Sitrus Berry,Muscle Band,Soft Sand,,
-Ability,Water Absorb,Levitate,Tough Claws,Battle Armor,,
-Nature,Brave,Adamant,Jolly,Adamant,,
+,Clodsire,Magcargo,Perrserker,Relicanth,,
+Level,24,24,23,23,,
+Held Item,Black Sludge,Passho Berry,Metal Coat,Salac Berry,,
+Ability,Water Absorb,Solid Rock,Steely Spirit,Sturdy,,
+Nature,Brave,Quiet,Jolly,Adamant,,
 Status,,,,,,
-Moves,Earthquake,Rock Slide,Iron Head,Stomping Tantrum,,
-,Poison Jab,Zen Headbutt,Crunch,Ice Shard,,
-,Heavy Slam,Stomping Tantrum,X-Scissor,Smark Strike,,
-,Toxic Spikes,Explosion,Dig,Thunder Fang,,
+Moves,Earthquake,Lava Plume,Metal Claw,Dive,,
+,Poison Jab,Ancient Power,Crunch,Rock Slide,,
+,Heavy Slam,Scorching Sands,Dig,Flail,,
+,Toxic Spikes,Will-O-Wisp,Bullet Punch,Body Press,,
 ,Goldenrod Gym,,,,,
 Name,Beauty Victoria,,,,,
 Pokémon,,,,,,
 ,Persian,Delcatty,Pyroar,Bellossom,,
-Level,30,30,29,29,,
-Held Item,Silk Scarf,Normal Gem,Lum Berry,Miracle Seed,,
+Level,26,25,25,25,,
+Held Item,Silk Scarf,Metronome,Lum Berry,Miracle Seed,,
 Ability,Technician,Normalize,Unnerve,Chlorophyll,,
-Nature,Adamant,Adamant,Modest,Bashful,,
+Nature,Naughty,Adamant,Modest,Bashful,,
 Status,,,,,,
 Moves,Fake Out,Fake Out,Flamethrower,Petal Blizzard,,
 ,Covet,Last Resort,Hyper Voice,Double-Edge,,
 ,Bite,,Fire Spin,Moonblast,,
-,Body Slam,,Hidden Power Grass,Moonlight,,
+,Swift,,Hidden Power Grass,Moonlight,,
 Name,Beauty Samantha,,,,,
 Pokémon,,,,,,
 ,Clefable,Swellow,Comfey,Lilligant,,
-Level,29,30,29,29,,
+Level,26,25,26,25,,
 Held Item,Light Clay,Flame Orb,Pixie Plate,Sitrus Berry,,
 Ability,Magic Guard,Guts,Triage,Own Tempo,,
 Nature,Modest,Adamant,Modest,Timid,,
@@ -112,7 +148,7 @@ Moves,Dazzling Gleam,Facade,U-Turn,Petal Dance,,
 Name,Lass Carrie,,,,,
 Pokémon,,,,,,
 ,Grafaiai,Dubwool,Slurpuff,Porygon2,,
-Level,30,30,29,29,,
+Level,25,25,26,26,,
 Held Item,Black Sludge,Focus Band,Rawst Berry,Wise Glasses,,
 Ability,Prankster,Fluffy,Unburden,Analytic,,
 Nature,Adamant,Jolly,Adamant,Quiet,,
@@ -124,7 +160,7 @@ Moves,Poison Jab,Body Slam,Belly Drum,Tri-Attack,,
 Name,Lass Cathy,,,,,
 Pokémon,,,,,,
 ,Ambipom,Heliolisk,Galarian Rapidash,Lopunny,Purugly,
-Level,30,29,30,29,30,
+Level,25,26,26,26,26,
 Held Item,Lum Berry,Magnet,Sitrus Berry,Eject Button,Chople Berry,
 Ability,Technician,Dry Skin,Pastel Veil,Limber,Defiant,
 Nature,Rash,Modest,Bashful,Adamant,Adamant,
@@ -135,13 +171,13 @@ Moves,Fake Out,Parabolic Charge,Dazzling Gleam,Retaliate,Body Slam,
 ,Brick Break,Attract,Hypnosis,Jump Kick,Attract,
 Name,Leader Whitney [BOSS],,,,,
 Pokémon,,,,,,
-,Cinccino,Farigiraf,Florges,Kangaskhan,Miltank,Sylveon
-Level,30,31,31,30,31,32
-Held Item,Leftovers,Starf Berry,Lum Berry,Eject Pack,Silk Scarf,Wise Glasses
-Ability,Skill Link,Cud Chew,Flower Veil,Inner Focus,Thick Fat,Pixilate
+,Sawsbuck,Farigiraf,Florges,Kangaskhan,Miltank,Sylveon
+Level,27,28,27,27,28,29
+Held Item,Life Orb,Starf Berry,Lum Berry,Eject Pack,Clear Amulet,Wise Glasses
+Ability,Serene Grace,Cud Chew,Flower Veil,Inner Focus,Thick Fat,Pixilate
 Nature,Jolly,Timid,Timid,Adamant,Adamant,Bold
 Status,,,,,,
-Moves,Tail Slap,Twin Beam,Energy Ball,Fake Out,Body Slam,Hyper Voice
-,Bullet Seed,Hyper Voice,Dazzling Gleam,Crunch,Milk Drink,Mystical Fire
-,Rock Blast,Nasty Plot,Draining Kiss,Body Slam,Zen Headbutt,Shadow Ball
-,Triple Axel,Stored Power,Synthesis,Hammer Arm,High Horsepower,Quick Attack
+Moves,Body Slam,Twin Beam,Energy Ball,Fake Out,Body Slam,Hyper Voice
+,Seed Bomb,Hyper Voice,Dazzling Gleam,Crunch,Milk Drink,Mystical Fire
+,Dig,Nasty Plot,Draining Kiss,Body Slam,Zen Headbutt,Shadow Ball
+,Zen Headbutt,Stored Power,Synthesis,Hammer Arm,High Horsepower,Quick Attack

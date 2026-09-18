@@ -1,9 +1,139 @@
 LAST_DEX_ENTRY = "";
 
-// Electrum: the in-calc dupe-clause tracker (Settings > #dupes textarea) was removed from
-// this fork. The Pokedex still calls these to grey duped locations; stub to "nothing duped".
-function getDupes() { return []; }
-function getDupedLocations() { return []; }
+// Electrum: the in-calc dupe-clause tracker reads directly from the live save-resync data
+// (localStorage.customsets -- the same store save-import and box-editing already use) instead
+// of the old manual Settings > #dupes textarea. Dupe status is family-based: owning ANY member
+// of a species' evolution family (found by climbing .prevo to the family root) counts as having
+// "used up" every member of that family, everywhere it's encounterable.
+function getDupeFamilyRoots() {
+	var customSets = {};
+	try { customSets = JSON.parse(localStorage.customsets || "{}"); } catch (e) { customSets = {}; }
+	var roots = {};
+	for (var pokemonName in customSets) {
+		var owned = SPECIES[toID(pokemonName)];
+		if (!owned) continue;
+		for (var setName in customSets[pokemonName]) {
+			var set = customSets[pokemonName][setName];
+			// Only a real resynced mon carries a .data.id (a PID + IV fingerprint) -- a
+			// manually-authored calc set has no .data.id and shouldn't count as "owned".
+			if (!set || !set.data || !set.data.id) continue;
+			var base = owned;
+			while (base.prevo) base = SPECIES[base.prevo];
+			roots[base.id] = true;
+		}
+	}
+	return roots;
+}
+function getDupes() { return Object.keys(getDupeFamilyRoots()); }
+function getDupedLocations(speciesId) {
+	var species = SPECIES[speciesId];
+	if (!species) return [];
+	var base = species;
+	while (base.prevo) base = SPECIES[base.prevo];
+	if (!getDupeFamilyRoots()[base.id]) return [];
+	return Object.values(LOCATIONS)
+		.filter(function (l) { return l.encounters.some(function (e) { return e.species == species.id; }); })
+		.map(function (l) { return l.id; });
+}
+
+// Nuzlocke-dupes-clause aid: find one resynced mon (doesn't matter which if several) whose
+// met-location matches this location page, for the small "what you caught here" snippet.
+var pendingLocationCatchAnim = null;
+// A multi-floor interior (Union Cave, Sprout Tower, Slowpoke Well, ...) is several LOCATIONS
+// ids but only ONE raw met-location name -- comparing two already-resolved floor ids against
+// each other can never match (neither "Union Cave 1F" nor "Union Cave B1F" is a prefix of the
+// other), so re-check the ORIGINAL raw name (saved at import time, see metLocationIdToLocationId
+// in moveset_import.js) against whichever specific floor page is actually being viewed, using
+// the same exact-or-"name "-prefix rule.
+function normalizeLocationName(name) {
+    // Strip a leading "The " -- the raw DSPRE table has it ("The Ruins of Alph") but LOCATIONS'
+    // extracted display name doesn't ("Ruins of Alph"), so an otherwise-exact match would
+    // silently fail without this.
+    return (name || "").toLowerCase().replace(/^the\s+/, "");
+}
+// The synthetic "Starters" location (see extract.mjs) has no in-game met-location of its own --
+// picking a starter from Elm actually sets the mon's met-location to "Elm's Lab", so hardcode
+// that lookup instead of matching against the (nonexistent) "Starters" location name.
+var LOCATION_RAW_NAME_OVERRIDES = {starters: "Elm’s Lab"};
+function rawLocationMatches(rawName, locationId) {
+    if (!rawName) return false;
+    var loc = LOCATIONS[locationId];
+    if (!loc) return false;
+    var needle = normalizeLocationName(rawName);
+    var override = LOCATION_RAW_NAME_OVERRIDES[locationId];
+    if (override) return needle === normalizeLocationName(override);
+    var locName = normalizeLocationName(loc.name);
+    return locName === needle || locName.indexOf(needle + " ") === 0;
+}
+function findLocationCatch(locationId) {
+    var customSets = {};
+    try { customSets = JSON.parse(localStorage.customsets || "{}"); } catch (e) { customSets = {}; }
+    for (var pokemonName in customSets) {
+        var species = SPECIES[toID(pokemonName)];
+        if (!species) continue;
+        for (var setName in customSets[pokemonName]) {
+            var set = customSets[pokemonName][setName];
+            if (!set || !set.data || !set.data.id) continue;   // only real resynced mons
+            if (rawLocationMatches(set.data.locationRaw, locationId)) return {species: species, set: set, nickname: setName};
+        }
+    }
+    return null;
+}
+
+function renderLocationCatchSnippet(locationId) {
+    var found = findLocationCatch(locationId);
+    if (!found) { pendingLocationCatchAnim = null; return ""; }
+    var species = found.species, set = found.set;
+    var nickname = found.nickname == "Custom Set" ? "" : found.nickname;
+    var level = set.level ?? 100;
+    var ivs = set.ivs ? {hp: set.ivs.hp ?? 31, atk: set.ivs.at ?? 31, def: set.ivs.df ?? 31, spa: set.ivs.sa ?? 31, spd: set.ivs.sd ?? 31, spe: set.ivs.sp ?? 31}
+        : {hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31};
+    var nature = NATURES[toID(set.nature ?? "hardy")];
+    var boostedStat = dex_STATS[nature.boostedStat], nerfedStat = dex_STATS[nature.nerfedStat];
+    var statsIV = Object.keys(ivs).map(x => `<span title="${dex_STATS[x].name}"${boostedStat == nerfedStat ? "" : x == boostedStat.id ? ' class="boosted"' : x == nerfedStat.id ? ' class="nerfed"' : ""}>${ivs[x]}</span>`).join(" / ");
+    var ability = ABILITIES[toID(set.ability)] ?? {id: "", name: set.ability || "—"};
+    var moves = (set.moves || []).map(function (x) {
+        var d = Object.values(MOVES).find(y => y.calcName == x);
+        if (d) return {id: d.id, name: d.name, type: (d.type || "").toLowerCase(), category: (d.category || "").toLowerCase(),
+            basePower: d.basePower, accuracy: d.accuracy, pp: d.pp};
+        var c = (calc.MOVES[gen] || {})[x];
+        if (c) return {id: toID(x), name: x, type: (c.type || "").toLowerCase(), category: (c.category || "").toLowerCase(),
+            basePower: c.basePower ?? c.bp, accuracy: c.accuracy, pp: c.pp};
+        return null;
+    }).filter(Boolean);
+    // Handed off to the case "location": block after it inserts this HTML into the DOM, so it
+    // can start the same sprite-animation VM the species detail panel uses (needs the element
+    // to actually exist in the DOM first, which it doesn't yet at this point).
+    pendingLocationCatchAnim = {animId: species.animId || 0, frames: species.frames || [], animDelay: species.animDelay || 0};
+    return `
+    <div class="location-catch-snippet">
+        <span class="description">Your encounter:</span>
+        <div class="catch-card${set.data.dead ? " dead" : ""}" data-set-name="${found.species.name} (${found.nickname})">
+            <div class="sprite" style="background-image:url(/img/dex/large/species/${species.id}.png)" data-target="species/${species.id}"></div>
+            <table class="catch-info">
+                <tr>
+                    <th>Name</th>
+                    <td><span data-target="species/${species.id}">${species.name}</span>${nickname ? ` <span class="nickname">(${nickname})</span>` : ``}</td>
+                </tr>
+                <tr><th>Level</th><td>${level}</td></tr>
+                <tr><th>IVs</th><td>${statsIV}</td></tr>
+                <tr><th>Nature</th><td><span data-target="nature/${nature.id}">${nature.name}</span></td></tr>
+                <tr><th>Ability</th><td><span data-target="ability/${ability.id}">${ability.name}</span></td></tr>
+            </table>
+            <table class="catch-moves">
+                ${moves.map(m => `
+                <tr data-target="move/${m.id}">
+                    <td class="move-name">${m.name}</td>
+                    <td class="type"><img src="/img/dex/icon/types/${m.type}.png"></td>
+                    <td class="category"><img src="/img/dex/icon/other/${m.category}.png"></td>
+                    <td class="basePower">${m.basePower > 1 ? m.basePower : "-"}</td>
+                    <td class="accuracy">${m.accuracy > 0 ? `${m.accuracy}%` : "-"}</td>
+                    <td class="powerPoints">${m.pp}<br />PP</td>
+                </tr>`).join("")}
+            </table>
+        </div>
+    </div>`;
+}
 
 const classes = "species move location item ability type category nature";
 
@@ -223,8 +353,14 @@ function loadDexEntry(entryID) {
             }
             var formes = "";
             var baseSpecies = (species.baseSpecies && SPECIES[species.baseSpecies]) || species;
-            if ((baseSpecies.formes || []).length) {
-                formes = baseSpecies.formes.filter(x => SPECIES[x]).map(x => `<span class="forme" data-target="species/${x}"><img src="/img/dex/icon/species/${x}.png">${x == species.id ? `<b>${SPECIES[x].name}</b>` : SPECIES[x].name}</span>`).join("");
+            // extract.mjs's .formes only lists the *other* formes of a species (it's built by
+            // pushing each form into its base's list, never the base into its own) -- so viewing
+            // a Mega/regional/battle forme directly showed no way back to the base. Include the
+            // base species itself so the list can toggle both directions.
+            var formeIds = (baseSpecies.formes || []);
+            if (formeIds.length) {
+                if (!formeIds.includes(baseSpecies.id)) formeIds = [baseSpecies.id].concat(formeIds);
+                formes = formeIds.filter(x => SPECIES[x]).map(x => `<span class="forme" data-target="species/${x}"><img src="/img/dex/icon/species/${x}.png">${x == species.id ? `<b>${SPECIES[x].name}</b>` : SPECIES[x].name}</span>`).join("");
             }
             var numToId = dexNumToId();
             var prevId = numToId[species.num - 1] || "";
@@ -241,7 +377,7 @@ function loadDexEntry(entryID) {
                 <span class="genderRatio">Gender: ${species.genderRatio}</span>
                 <span class="growthRate">Experience Group: ${species.growthRate}</span>
                 <span class="catchRate">Catch Rate: ${species.catchRate}<!--<br /><span class="catchRate-hint">(${Math.round(species.catchRate / 3 * 10) / 10}% with a <span data-target="item/pokeball">Poké Ball</span> at full HP)</span>--></span>
-                <span class="weight">Weight: ${species.weight.toFixed(1)} lbs</span>
+                <span class="weight">Weight: ${(species.weight * 2.20462).toFixed(1)} lbs</span>
                 ${Object.keys(species.heldItems).length ? `<span class="heldItems">Held Items: ${heldItems.map(x => `<span class="heldItem"><span class="itemName" data-target="item/${x.item.id}"><img src="/img/dex/icon/items/${x.item.id}.png">${x.item.name}</span><span class="itemChance"> (${x.chance}%)</span></span>`).join("")}</span>` : ``}
                 <span class="evos"><table class="evos-table"><tbody><tr>${evos}</tr></tbody></table><span class="evo-method">${evoMethod}</span></span>
                 <span class="stats">
@@ -265,6 +401,9 @@ function loadDexEntry(entryID) {
             });
             function listSpeciesLearnset() {
                 $(".dex-info .results").empty();
+                // Unobtainable Pokémon never learn moves the player will see in practice --
+                // keep the underlying species.learnset data intact, just don't render it.
+                if (!species.hideFromList && !DEX_AVAILABLE[species.id]) return;
                 var lastMethod = "";
                 for (var i in species.learnset) {
                     var learnset = species.learnset[i];
@@ -318,7 +457,7 @@ function loadDexEntry(entryID) {
                 if (!locationList.length) {
                     $(".dex-info .results").append("This Pokémon is not available.");
                 }
-                var dupes = getDupedLocations();
+                var dupes = getDupedLocations(species.id);
                 var locations = {};
                 for (var i in locationList) {
                     var location = locationList[i];
@@ -572,6 +711,7 @@ function loadDexEntry(entryID) {
                     }() : ``}
                     </span>
                     <span class="ctrl-hint">Ctrl-click a wild Pokémon to load it into the Calculator.</span>
+                    ${renderLocationCatchSnippet(id)}
                 </div>
                 <div class="list">
                     <ul class="list-nav">
@@ -583,6 +723,10 @@ function loadDexEntry(entryID) {
                     </ul>
                 </div>`;
                 $(".dex-info").removeClass(classes).addClass("location").html(html);
+                if (window.DexSpriteVM && pendingLocationCatchAnim) {
+                    var catchSpriteEl = document.querySelector(".location-catch-snippet .sprite");
+                    if (catchSpriteEl) DexSpriteVM.start(catchSpriteEl, pendingLocationCatchAnim);
+                }
                 function listLocationPokemon() {
                     $(".dex-info .results").empty();
                     if (location.encounters.some(x => x.method == "grass")) $(".dex-info .results").append(`
@@ -592,6 +736,42 @@ function loadDexEntry(entryID) {
                             <li data-time="night" title="Night (8:00 PM - 4:00 AM)">🌙</li>
                         </ul>`);
                     var dupes = getDupes();
+                    // Dupes-clause percentage redistribution: within each (method, time-of-day)
+                    // probability pool, exclude dupe'd slots and rescale the remaining ones so
+                    // they still sum to 100% -- removing a 10%-weight slot should shift the rest
+                    // more than removing a 1%-weight one, not just visually cross it out.
+                    var poolTotals = {};
+                    var poolEntries = {};
+                    for (var pi in location.encounters) {
+                        var poolEnc = location.encounters[pi];
+                        if (!poolEnc.chance) continue;
+                        var poolSpecies = SPECIES[poolEnc.species];
+                        if (!poolSpecies) continue;
+                        var poolBase = poolSpecies;
+                        while (poolBase.prevo) poolBase = SPECIES[poolBase.prevo];
+                        if (dupes.includes(poolBase.id)) continue;
+                        var poolKey = poolEnc.method + (poolEnc.time || "");
+                        poolTotals[poolKey] = (poolTotals[poolKey] || 0) + poolEnc.chance;
+                        (poolEntries[poolKey] = poolEntries[poolKey] || []).push(pi);
+                    }
+                    // Largest-remainder rounding: rounding each slot's share independently can drift
+                    // the displayed total a couple points off 100% (e.g. six slots each rounding
+                    // 11.76% up to 12% overshoots by itself). Floor every share, then hand out the
+                    // leftover 1%-units to the slots with the biggest fractional remainder first, so
+                    // the displayed percentages always sum to exactly 100%.
+                    var roundedPct = {};
+                    for (var poolKey in poolEntries) {
+                        var idxs = poolEntries[poolKey];
+                        var total = poolTotals[poolKey];
+                        var exact = idxs.map(idx => (location.encounters[idx].chance / total) * 100);
+                        var floors = exact.map(Math.floor);
+                        var remainders = exact.map((v, k) => v - floors[k]);
+                        var used = floors.reduce((a, b) => a + b, 0);
+                        var remaining = Math.min(idxs.length, Math.max(0, Math.round(100 - used)));
+                        var order = idxs.map((_, k) => k).sort((a, b) => remainders[b] - remainders[a]);
+                        for (var k = 0; k < remaining; k++) floors[order[k]] += 1;
+                        idxs.forEach((idx, k) => { roundedPct[idx] = floors[k]; });
+                    }
                     var lastMethod = "";
                     for (var i in location.encounters) {
                         var encounter = location.encounters[i];
@@ -604,7 +784,14 @@ function loadDexEntry(entryID) {
                         var base = species;
                         while (base.prevo) base = SPECIES[base.prevo];
                         var dupe = dupes.includes(base.id);
-                        var data = encounter.chance ? `${encounter.chance}%` : encounter.price ? encounter.price : `-`;
+                        var data;
+                        if (encounter.chance) {
+                            if (dupe) {
+                                data = `<s>${encounter.chance}%</s>`;
+                            } else {
+                                data = `${roundedPct[i] != null ? roundedPct[i] : Math.round(encounter.chance)}%`;
+                            }
+                        } else data = encounter.price ? encounter.price : `-`;
                         var minLevel = encounter.minLevel;
                         var maxLevel = encounter.maxLevel;
                         var level;
@@ -772,21 +959,49 @@ function loadDexEntry(entryID) {
             break;
         case "ability":
             var ability = ABILITIES[id];
+            var boost = ability.boost;
+            var boostPct = boost ? Math.round((boost.mult - 1) * 100) : 0;
             var html = `
             <div class="info">
                 <span class="name">${ability.name}</span>
                 <span class="battle-desc"><b>Battle effect: </b>${ability.desc.battle ? ability.desc.battle : "<i>None.</i>"}</span>
                 <span class="overworld-desc"><b>Overworld effect: </b>${ability.desc.overworld ? ability.desc.overworld : "<i>None.</i>"}</span>
+                ${boost ? `<span class="boost-note">The <b>Boosted moves</b> tab lists every move in the affected group with its base power before and after the ~${boostPct}% boost.${boost.note ? " " + boost.note : ""}</span>` : ""}
             </div>
             <div class="list">
                 <ul class="list-nav">
                     <li class="current" data-tab="pokemon">Pokémon</li>
+                    ${boost ? `<li data-tab="boost">Boosted moves</li>` : ""}
                 </ul>
                 <ul class="results">
-                    
+
                 </ul>
             </div>`;
             $(".dex-info").removeClass(classes).addClass("ability").html(html);
+            function listAbilityBoostMoves() {
+                $(".dex-info .results").empty();
+                $(".dex-info .results").append(`
+                    <li class="boost-move boost-move-head">
+                        <span class="name">Move</span>
+                        <span class="type"></span>
+                        <span class="category"></span>
+                        <span class="basePower">BP</span>
+                        <span class="arrow"></span>
+                        <span class="boosted">+${boostPct}%</span>
+                    </li>`);
+                for (var i in boost.moves) {
+                    var m = boost.moves[i];
+                    $(".dex-info .results").append(`
+                        <li class="boost-move" data-target="move/${m.id}">
+                            <span class="name">${m.name}</span>
+                            <span class="type"><img src="/img/dex/icon/types/${m.type}.png"></span>
+                            <span class="category"><img src="/img/dex/icon/other/${m.category}.png"></span>
+                            <span class="basePower">${m.bp}</span>
+                            <span class="arrow">&rarr;</span>
+                            <span class="boosted">${m.boosted}</span>
+                        </li>`);
+                }
+            }
             function listAbilityPokemon() {
                 $(".dex-info .results").empty();
                 var speciesList = Object.values(SPECIES).filter(x => x.abilities.includes(ability.id));
@@ -808,6 +1023,16 @@ function loadDexEntry(entryID) {
                 }
             }
             listAbilityPokemon();
+            $(".list-nav li").on("click", function() {
+                if ($(this).is(".current")) return;
+                $(".current").removeClass("current");
+                $(this).addClass("current");
+                if ($(this).attr("data-tab") == "boost") listAbilityBoostMoves();
+                else listAbilityPokemon();
+                $(".dex-info").find("[data-target]").on("click", function() {
+                    window.location = `#/dex/${$(this).attr("data-target")}`;
+                });
+            });
             $(".dex-info").find("[data-target]").on("click", function() {
                 var target = $(this).attr("data-target");
                 window.location = `#/dex/${target}`;
@@ -1161,7 +1386,7 @@ function locationRows(term) {
     return out.join("") + `<div class="dex-count">${list.length} locations</div>`;
 }
 function searchList(term) {
-    if (!term) return `<div class="dex-hint">Type to search Pok&eacute;mon, moves, abilities, items and locations.</div>`;
+    if (!term) return `<div class="dex-hint">Type to search Pok&eacute;mon, moves, abilities, items, locations and natures.</div>`;
     var pool = [].concat(
         // same restriction speciesRows() applies to the Pokemon tab: drop hidden battle
         // forms / gen-4 injected slot-forms and anything outside the gen 1-9 range.
@@ -1170,7 +1395,8 @@ function searchList(term) {
         Object.keys(ABILITIES).map(x => "ability/" + x),
         Object.keys(ITEMS).filter(x => ITEMS[x].search).map(x => "item/" + x),
         // same restriction locationRows() applies to the Locations tab: skip areas with no real encounters.
-        Object.keys(LOCATIONS).filter(x => LOCATIONS[x].search).map(x => "location/" + x)
+        Object.keys(LOCATIONS).filter(x => LOCATIONS[x].search).map(x => "location/" + x),
+        Object.keys(NATURES).map(x => "nature/" + x)
     );
     function renderHit(t) {
         var ns = t.split("/")[0], id = t.split("/")[1], s;
@@ -1179,11 +1405,16 @@ function searchList(term) {
         if (ns === "ability") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ABILITIES[id].name}</span> <span class="col abilitydesccol">Ability</span></a></li>`;
         if (ns === "item") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${ITEMS[id].name}</span> <span class="col abilitydesccol">Item</span></a></li>`;
         if (ns === "location") return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${LOCATIONS[id].name}</span> <span class="col abilitydesccol">Location</span></a></li>`;
+        if (ns === "nature") { s = NATURES[id]; return `<li class="result"><a href="#/dex/${t}" data-target="push"><span class="col namecol">${s.name}</span> <span class="col abilitydesccol">${s.boostedStat !== s.nerfedStat ? `+${dex_STATS[s.boostedStat].name} / -${dex_STATS[s.nerfedStat].name}` : "Neutral Nature"}</span></a></li>`; }
     }
     // Grouped by category (own alphabetical block per group), not interleaved -
-    // order mirrors the sub-nav tabs (Pokemon/Moves/Abilities/Locations), Items last since it has no tab of its own.
-    var GROUPS = [["species", "Pokémon"], ["move", "Moves"], ["ability", "Abilities"], ["item", "Items"], ["location", "Locations"]];
-    var matched = pool.filter(t => t.split("/")[1].indexOf(term) >= 0);
+    // order mirrors the sub-nav tabs (Pokemon/Moves/Abilities/Locations), Items/Natures last since they have no tab of their own.
+    var GROUPS = [["species", "Pokémon"], ["move", "Moves"], ["ability", "Abilities"], ["item", "Items"], ["location", "Locations"], ["nature", "Natures"]];
+    // Undocumented shortcut: typing "all natures" (toID'd to "allnatures") lists every nature,
+    // since no ordinary substring search term can surface all 25 at once.
+    var matched = term === "allnatures"
+        ? Object.keys(NATURES).sort((a, b) => NATURES[a].name.localeCompare(NATURES[b].name)).map(x => "nature/" + x)
+        : pool.filter(t => t.split("/")[1].indexOf(term) >= 0);
     var out = ['<ul class="utilichart">'], total = 0;
     GROUPS.forEach(([ns, label]) => {
         var group = matched.filter(t => t.split("/")[0] === ns)
@@ -1273,7 +1504,7 @@ $(document).ready(function () {
         dexTypeFilterBar();
         dexRender();
     });
-    $(".dex-searchbar").attr("placeholder", "Search Pokémon, moves, abilities, items, encounters…").on("input", function () {
+    $(".dex-searchbar").attr("placeholder", "Search Pokémon, moves, abilities, items, encounters, natures…").on("input", function () {
         DEX_TERM = toID($(this).val());
         dexRender();
     });

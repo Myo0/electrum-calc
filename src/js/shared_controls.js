@@ -562,8 +562,23 @@ $(".transform").on("click", function() {
 
 $(".item").change(function () {
 	var itemName = $(this).val();
+	var pokeInfo = $(this).closest(".poke-info");
+	// Electrum: Heat/Damp/Icy Rock switch Castform's form the same way weather does (see the
+	// Forecast rework) -- auto-select the matching forme so the displayed type/base stats match
+	// what the calc will actually use, without requiring a manual forme switch too.
+	var rockForme = itemName === "Heat Rock" ? "Castform-Sunny"
+		: itemName === "Damp Rock" ? "Castform-Rainy"
+		: itemName === "Icy Rock" ? "Castform-Snowy" : null;
+	if (rockForme) {
+		var formeSelect = pokeInfo.find(".forme");
+		if (pokeInfo.find(".ability").val() === "Forecast" && formeSelect.val() !== rockForme
+			&& formeSelect.children("option[value='" + rockForme + "']").length) {
+			formeSelect.val(rockForme).change();
+		}
+	}
 	var $metronomeControl = $(this).closest('.poke-info').find('.metronome');
 	if (itemName === "Metronome") {
+		$metronomeControl.val("0");
 		$metronomeControl.show();
 	} else {
 		$metronomeControl.hide();
@@ -745,6 +760,11 @@ $(".set-selector").change(function () {
 			// We don't want to correct Hidden Power, as PK adds its own custom Hidden Power moves that can be used with any IV combination
 			// var set = correctHiddenPower(setdex[pokemonName][setName]);
 			var set = setdex[pokemonName][setName];
+			// Trainer mons that start the battle pre-statused (e.g. Policeman Keith's burned Linoone).
+			if (set.status && CALC_STATUS[set.status] !== undefined) {
+				pokeObj.find(".status").val(set.status);
+				pokeObj.find(".status").change();
+			}
 			pokeObj.find(".gender").val(set.gender === undefined ? "" : set.gender);
 			pokeObj.find(".level").val(set.level === undefined ? 100 : set.level);
 			for (i = 0; i < LEGACY_STATS[gen].length; i++) {
@@ -779,6 +799,12 @@ $(".set-selector").change(function () {
 				moveObj.change();
 			}
 		}
+		// showFormes() below fires the .forme change handler synchronously, which can't
+		// reliably re-derive which set/ability we just loaded (its .set-selector.val() lookup
+		// isn't always resolved yet at this nesting depth -- e.g. a form-of-a-form like a
+		// regional variant goes through showFormes()'s baseForme branch). Stash the ability we
+		// just actually set so that handler can just use it directly instead of guessing.
+		pokeObj.data('pendingAbility', abilityObj.val());
 		var formeObj = $(this).siblings().find(".forme").parent();
 		itemObj.prop("disabled", false);
 		var baseForme;
@@ -881,12 +907,23 @@ $(".forme").change(function () {
 	var chosenSet = pokemonSets && pokemonSets[setName];
 	var greninjaSet = $(this).val().indexOf("Greninja") !== -1;
 	var isAltForme = $(this).val() !== pokemonName;
-	if (isAltForme && abilities.indexOf(altForme.abilities[0]) !== -1 && !greninjaSet) {
-		container.find(".ability").val(altForme.abilities[0]);
-	} else if (greninjaSet) {
-		$(this).parent().find(".ability");
+	// Highest priority: the ability the outer loadSet()/select-pokemon flow just actually set,
+	// stashed because this handler's own pokemonName/setName re-derivation (above) isn't always
+	// resolved yet at this nesting depth -- e.g. showFormes()'s baseForme branch, used for a
+	// form-of-a-form like a regional variant, which loses the thread entirely and leaves
+	// chosenSet undefined. Falls through to the pre-existing chosenSet/isAltForme logic for
+	// ordinary manual forme switches, which never set this.
+	var pokeInfo = $(this).closest(".poke-info");
+	var pendingAbility = pokeInfo.data("pendingAbility");
+	if (pendingAbility !== undefined) {
+		container.find(".ability").val(pendingAbility);
+		pokeInfo.removeData("pendingAbility");
 	} else if (chosenSet && chosenSet.ability) {
 		container.find(".ability").val(chosenSet.ability);
+	} else if (greninjaSet) {
+		$(this).parent().find(".ability");
+	} else if (isAltForme && abilities.indexOf(altForme.abilities[0]) !== -1) {
+		container.find(".ability").val(altForme.abilities[0]);
 	}
 	var forcedTeraType = getForcedTeraType($(this).val());
 	if (forcedTeraType) {

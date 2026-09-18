@@ -172,6 +172,31 @@ var NATURE_NAMES = ["Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "D
 	"Impish", "Lax", "Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet",
 	"Bashful", "Rash", "Calm", "Gentle", "Sassy", "Careful", "Quirky"];
 
+// Resolve a raw met-location index (Platinum_MetLocation, blockB+0x1E) against LOCATIONS.
+// The raw table's names don't line up 1:1 with LOCATIONS ids -- multi-floor interiors (Union
+// Cave, Sprout Tower, Slowpoke Well, etc.) get split into one LOCATIONS entry per floor, but the
+// raw met-location text only ever has the whole-building name, so ANY floor's page should count
+// as a match. Rather than picking one floor id here and losing that ambiguity, return the raw
+// name alongside a single representative id (kept for box-controls.js's "Met location: X" link,
+// which needs one concrete location) -- findLocationCatch() in dex-controls.js re-checks the raw
+// name against whichever specific page is actually being viewed, so every floor matches, not
+// just whichever one happened to resolve first here. Match case-insensitively, either exact or
+// as a "<name> " prefix (the trailing space avoids false positives like "Route 2" wrongly
+// matching "Route 20").
+function metLocationIdToLocationId(metLocationId) {
+	var rawName = (typeof ELECTRUM_MET_LOCATIONS !== "undefined") ? ELECTRUM_MET_LOCATIONS[metLocationId] : undefined;
+	if (!rawName) return {id: "", rawName: ""};
+	// Strip a leading "The " -- the raw table has it ("The Ruins of Alph") but LOCATIONS'
+	// extracted display name doesn't ("Ruins of Alph"), so an otherwise-exact match would
+	// silently fail without this.
+	var needle = rawName.toLowerCase().replace(/^the\s+/, "");
+	for (var key in LOCATIONS) {
+		var locName = (LOCATIONS[key].name || "").toLowerCase().replace(/^the\s+/, "");
+		if (locName === needle || locName.indexOf(needle + " ") === 0) return {id: key, rawName: rawName};
+	}
+	return {id: "", rawName: rawName};
+}
+
 function addSavePokemon(array, dead) {
 	var curveNames = ["Medium Fast", "Erratic", "Fluctuating", "Medium Slow", "Fast", "Slow"];
 	var curves = [[0, 0, 0, 0, 0, 0, 0], [8, 15, 4, 9, 6, 10, 8], [27, 52, 13, 57, 21, 33, 27], [64, 122, 32, 96, 51, 80, 64], [125, 237, 65, 135, 100, 156, 125], [216, 406, 112, 179, 172, 270, 216], [343, 637, 178, 236, 274, 428, 343], [512, 942, 276, 314, 409, 640, 512], [729, 1326, 393, 419, 583, 911, 729], [1000, 1800, 540, 560, 800, 1250, 1000], [1331, 2369, 745, 742, 1064, 1663, 1331], [1728, 3041, 967, 973, 1382, 2160, 1728], [2197, 3822, 1230, 1261, 1757, 2746, 2197], [2744, 4719, 1591, 1612, 2195, 3430, 2744], [3375, 5737, 1957, 2035, 2700, 4218, 3375], [4096, 6881, 2457, 2535, 3276, 5120, 4096], [4913, 8155, 3046, 3120, 3930, 6141, 4913], [5832, 9564, 3732, 3798, 4665, 7290, 5832], [6859, 11111, 4526, 4575, 5487, 8573, 6859], [8000, 12800, 5440, 5460, 6400, 10000, 8000], [9261, 14632, 6482, 6458, 7408, 11576, 9261], [10648, 16610, 7666, 7577, 8518, 13310, 10648], [12167, 18737, 9003, 8825, 9733, 15208, 12167], [13824, 21012, 10506, 10208, 11059, 17280, 13824], [15625, 23437, 12187, 11735, 12500, 19531, 15625], [17576, 26012, 14060, 13411, 14060, 21970, 17576], [19683, 28737, 16140, 15244, 15746, 24603, 19683], [21952, 31610, 18439, 17242, 17561, 27440, 21952], [24389, 34632, 20974, 19411, 19511, 30486, 24389], [27000, 37800, 23760, 21760, 21600, 33750, 27000], [29791, 41111, 26811, 24294, 23832, 37238, 29791], [32768, 44564, 30146, 27021, 26214, 40960, 32768], [35937, 48155, 33780, 29949, 28749, 44921, 35937], [39304, 51881, 37731, 33084, 31443, 49130, 39304], [42875, 55737, 42017, 36435, 34300, 53593, 42875], [46656, 59719, 46656, 40007, 37324, 58320, 46656], [50653, 63822, 50653, 43808, 40522, 63316, 50653], [54872, 68041, 55969, 47846, 43897, 68590, 54872], [59319, 72369, 60505, 52127, 47455, 74148, 59319], [64000, 76800, 66560, 56660, 51200, 80000, 64000], [68921, 81326, 71677, 61450, 55136, 86151, 68921], [74088, 85942, 78533, 66505, 59270, 92610, 74088], [79507, 90637, 84277, 71833, 63605, 99383, 79507], [85184, 95406, 91998, 77440, 68147, 106480, 85184], [91125, 100237, 98415, 83335, 72900, 113906, 91125], [97336, 105122, 107069, 89523, 77868, 121670, 97336], [103823, 110052, 114205, 96012, 83058, 129778, 103823], [110592, 115015, 123863, 102810, 88473, 138240, 110592], [117649, 120001, 131766, 109923, 94119, 147061, 117649], [125000, 125000, 142500, 117360, 100000, 156250, 125000], [132651, 131324, 151222, 125126, 106120, 165813, 132651], [140608, 137795, 163105, 133229, 112486, 175760, 140608], [148877, 144410, 172697, 141677, 119101, 186096, 148877], [157464, 151165, 185807, 150476, 125971, 196830, 157464], [166375, 158056, 196322, 159635, 133100, 207968, 166375], [175616, 165079, 210739, 169159, 140492, 219520, 175616], [185193, 172229, 222231, 179056, 148154, 231491, 185193], [195112, 179503, 238036, 189334, 156089, 243890, 195112], [205379, 186894, 250562, 199999, 164303, 256723, 205379], [216000, 194400, 267840, 211060, 172800, 270000, 216000], [226981, 202013, 281456, 222522, 181584, 283726, 226981], [238328, 209728, 300293, 234393, 190662, 297910, 238328], [250047, 217540, 315059, 246681, 200037, 312558, 250047], [262144, 225443, 335544, 259392, 209715, 327680, 262144], [274625, 233431, 351520, 272535, 219700, 343281, 274625], [287496, 241496, 373744, 286115, 229996, 359370, 287496], [300763, 249633, 390991, 300140, 240610, 375953, 300763], [314432, 257834, 415050, 314618, 251545, 393040, 314432], [328509, 267406, 433631, 329555, 262807, 410636, 328509], [343000, 276458, 459620, 344960, 274400, 428750, 343000], [357911, 286328, 479600, 360838, 286328, 447388, 357911], [373248, 296358, 507617, 377197, 298598, 466560, 373248], [389017, 305767, 529063, 394045, 311213, 486271, 389017], [405224, 316074, 559209, 411388, 324179, 506530, 405224], [421875, 326531, 582187, 429235, 337500, 527343, 421875], [438976, 336255, 614566, 447591, 351180, 548720, 438976], [456533, 346965, 639146, 466464, 365226, 570666, 456533], [474552, 357812, 673863, 485862, 379641, 593190, 474552], [493039, 367807, 700115, 505791, 394431, 616298, 493039], [512000, 378880, 737280, 526260, 409600, 640000, 512000], [531441, 390077, 765275, 547274, 425152, 664301, 531441], [551368, 400293, 804997, 568841, 441094, 689210, 551368], [571787, 411686, 834809, 590969, 457429, 714733, 571787], [592704, 423190, 877201, 613664, 474163, 740880, 592704], [614125, 433572, 908905, 636935, 491300, 767656, 614125], [636056, 445239, 954084, 660787, 508844, 795070, 636056], [658503, 457001, 987754, 685228, 526802, 823128, 658503], [681472, 467489, 1035837, 710266, 545177, 851840, 681472], [704969, 479378, 1071552, 735907, 563975, 881211, 704969], [729000, 491346, 1122660, 762160, 583200, 911250, 729000], [753571, 501878, 1160499, 789030, 602856, 941963, 753571], [778688, 513934, 1214753, 816525, 622950, 973360, 778688], [804357, 526049, 1254796, 844653, 643485, 1005446, 804357], [830584, 536557, 1312322, 873420, 664467, 1038230, 830584], [857375, 548720, 1354652, 902835, 685900, 1071718, 857375], [884736, 560922, 1415577, 932903, 707788, 1105920, 884736], [912673, 571333, 1460276, 963632, 730138, 1140841, 912673], [941192, 583539, 1524731, 995030, 752953, 1176490, 941192], [970299, 591882, 1571884, 1027103, 776239, 1212873, 970299], [1000000, 600000, 1640000, 1059860, 800000, 1250000, 1000000]];
@@ -211,6 +236,10 @@ function addSavePokemon(array, dead) {
 	var forms = ELECTRUM_ID_SPECIES_FORMS[speciesId];
 	if (forme && forms && forms[forme - 1]) name = forms[forme - 1];
 
+	// Met location: confirmed 2026-09-14 to be blockB+0x1E (Platinum_MetLocation format),
+	// 0-indexed starting at 0 = "Mystery Zone" (see the DSPRE location-name table). blockD's
+	// DP_MetLocation is dead in this ROM (always reads a constant 3002) -- don't use it.
+	var metLocationId = readUInt16(blockB, 0x1E);
 	var ivData = BigInt(readUInt32(blockB, 0x10));
 	if ((ivData >> BigInt(30)) & BigInt(1)) return false; // egg -> skip
 
@@ -263,10 +292,13 @@ function addSavePokemon(array, dead) {
 	pokemon.evs = {hp: blockA[0x18], at: blockA[0x19], df: blockA[0x1A], sp: blockA[0x1B], sa: blockA[0x1C], sd: blockA[0x1D]};
 	pokemon.moves = moveIds.filter(Boolean).map(function (m) { return ELECTRUM_ID_MOVE[m]; }).filter(Boolean);
 	pokemon.isCustomSet = true;
+	var metLocation = metLocationIdToLocationId(metLocationId);
 	pokemon.data = {
 		id: pid.toString(16).padStart(8, "0") + "-" +
 			[hp, atk, def, spa, spd, spe].map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""),
-		abilityIndex: pid & 0x1
+		abilityIndex: pid & 0x1,
+		location: metLocation.id,
+		locationRaw: metLocation.rawName
 	};
 	return pokemon;
 }

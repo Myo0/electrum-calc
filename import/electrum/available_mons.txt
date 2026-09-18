@@ -30,6 +30,8 @@ Arbok
 Pikachu
 Raichu
 Alolan Raichu
+Mega Raichu X
+Mega Raichu Y
 Alolan Sandshrew
 Alolan Sandslash
 Nidoran-F
@@ -40,6 +42,7 @@ Nidorino
 Nidoking
 Clefairy
 Clefable
+Mega Clefable
 Vulpix
 Alolan Vulpix
 Ninetales
@@ -69,6 +72,7 @@ Machamp
 Bellsprout
 Weepinbell
 Victreebel
+Mega Victreebel
 Tentacool
 Tentacruel
 Geodude
@@ -141,15 +145,18 @@ Galarian Moltres
 Dratini
 Dragonair
 Dragonite
+Mega Dragonite
 Chikorita
 Bayleef
 Meganium
+Mega Meganium
 Cyndaquil
 Quilava
 Typhlosion
 Totodile
 Croconaw
 Feraligatr
+Mega Feraligatr
 Ledyba
 Ledian
 Crobat
@@ -198,6 +205,7 @@ Galarian Corsola
 Remoraid
 Octillery
 Skarmory
+Mega Skarmory
 Houndour
 Houndoom
 Mega Houndoom
@@ -305,6 +313,7 @@ Duskull
 Dusclops
 Absol
 Mega Absol
+Mega Absol Z
 Snorunt
 Glalie
 Mega Glalie
@@ -322,7 +331,6 @@ Mega Salamence
 Beldum
 Metang
 Metagross
-Mega Metagross
 Regice
 Regirock
 Registeel
@@ -341,6 +349,7 @@ Empoleon
 Starly
 Staravia
 Staraptor
+Mega Staraptor
 Shinx
 Luxio
 Luxray
@@ -395,6 +404,7 @@ Gallade
 Mega Gallade
 Dusknoir
 Froslass
+Mega Froslass
 Cresselia
 Victini
 Snivy
@@ -403,6 +413,7 @@ Serperior
 Tepig
 Pignite
 Emboar
+Mega Emboar
 Oshawott
 Dewott
 Samurott
@@ -416,6 +427,7 @@ Boldore
 Gigalith
 Drilbur
 Excadrill
+Mega Excadrill
 Audino
 Mega Audino
 Timburr
@@ -427,6 +439,7 @@ Seismitoad
 Venipede
 Whirlipede
 Scolipede
+Mega Scolipede
 Petilil
 Lilligant
 Hisuian Lilligant
@@ -441,6 +454,7 @@ Dwebble
 Crustle
 Scraggy
 Scrafty
+Mega Scrafty
 Sigilyph
 Yamask
 Galarian Yamask
@@ -472,9 +486,11 @@ Ferrothorn
 Tynamo
 Eelektrik
 Eelektross
+Mega Eelektross
 Litwick
 Lampent
 Chandelure
+Mega Chandelure
 Axew
 Fraxure
 Haxorus
@@ -484,6 +500,7 @@ Mienfoo
 Mienshao
 Golett
 Golurk
+Mega Golurk
 Pawniard
 Bisharp
 Rufflet
@@ -500,12 +517,15 @@ Landorus
 Chespin
 Quilladin
 Chesnaught
+Mega Chesnaught
 Fennekin
 Braixen
 Delphox
+Mega Delphox
 Froakie
 Frogadier
 Greninja
+Mega Greninja
 Fletchling
 Fletchinder
 Talonflame
@@ -521,13 +541,20 @@ Pancham
 Pangoro
 Espurr
 Meowstic
+Mega Meowstic
+Mega Meowstic Female
 Honedge
 Doublade
 Aegislash
+Inkay
+Malamar
+Mega Malamar
 Binacle
 Barbaracle
+Mega Barbaracle
 Skrelp
 Dragalge
+Mega Dragalge
 Clauncher
 Clawitzer
 Helioptile
@@ -537,6 +564,7 @@ Tyrantrum
 Amaura
 Aurorus
 Hawlucha
+Mega Hawlucha
 Goomy
 Sliggoo
 Hisuian Sliggoo
@@ -624,6 +652,7 @@ Sirfetch'd
 Mr. Rime
 Runerigus
 Falinks
+Mega Falinks
 Duraludon
 Dreepy
 Drakloak
@@ -663,6 +692,7 @@ Toedscruel
 Klawf
 Capsakid
 Scovillain
+Mega Scovillain
 Tinkatink
 Tinkatuff
 Tinkaton
@@ -673,6 +703,7 @@ Revavroom
 Cyclizar
 Glimmet
 Glimmora
+Mega Glimmora
 Greavard
 Houndstone
 Flamigo
@@ -700,6 +731,7 @@ Iron Thorns
 Frigibax
 Arctibax
 Baxcalibur
+Mega Baxcalibur
 Roaring Moon
 Iron Valiant
 Poltchageist

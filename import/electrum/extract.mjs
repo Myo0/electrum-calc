@@ -30,6 +30,33 @@ if (!fs.existsSync(path.join(SRC, 'data', 'Species.c'))) {
 console.log(`Source: ${SRC}`);
 fs.mkdirSync(CALC_DATA_OUT, {recursive: true});
 
+// Real/unmodified canonical base stats, keyed by the same display name convention as
+// SPECIES_OUT (see extractSpecies()). Dumped once from calc/src/data/species.ts's `VANILLA_SPECIES`
+// export (`node -e "require('./calc/dist/data/species.js').VANILLA_SPECIES"`, normalized to
+// {hp,atk,def,spa,spd,spe}) -- static, since real Pokemon stats never change; re-dump only if
+// @smogon/calc's own upstream data is intentionally updated. Used to auto-detect hack-side base
+// stat buffs/nerfs for the dex detail panel's "Changes:" line.
+const VANILLA_BASE_STATS = JSON.parse(fs.readFileSync(path.join(HERE, 'vanilla_base_stats.json'), 'utf8'));
+// The 49 Legends Z-A mega slots have no real/canonical stats to diff against (homebrew, not in any
+// official game) -- their own "vanilla" is the stat line they were first given when filled in
+// (commit 8388fb9, 2026-08-29), dumped by hand from `git show 8388fb9:data/Species.c`. Keyed by
+// SPECIES_MEGA_* const name, not display name (more direct -- no name-matching needed).
+const ZA_MEGA_ORIGINAL_STATS = JSON.parse(fs.readFileSync(path.join(HERE, 'za_mega_original_stats.json'), 'utf8'));
+
+// Diff `bs` ({hp,atk,def,spa,spd,spe}) against a reference stat line, returning only the stats
+// that actually differ (e.g. {atk: 10, spe: -5}). No reference (a fakemon / custom species with no
+// vanilla entry and no ZA-mega original) -> no changes to report, not "everything changed".
+function baseStatChanges(name, bs, constKey) {
+  const vanilla = (constKey && ZA_MEGA_ORIGINAL_STATS[constKey]) || VANILLA_BASE_STATS[name];
+  if (!vanilla) return {};
+  const out = {};
+  for (const stat of ['hp', 'atk', 'def', 'spa', 'spd', 'spe']) {
+    const d = bs[stat] - vanilla[stat];
+    if (d) out[stat] = d;
+  }
+  return out;
+}
+
 /* ----------------------------- C parsing helpers ---------------------------- */
 
 // Yield {key, body} for each top-level `[<PREFIX>...] = { ... }` block.
@@ -101,24 +128,39 @@ function numericDefines(file, prefix) {
 
 // Like numericDefines but also resolves simple computed ones:
 //   #define ABILITY_X (ABILITY_Y + 1)   |   #define ABILITY_X ABILITY_Y   |   bare int
-// Iterated to a fixed point so chains resolve.
+// Chains can bottom out through a helper constant that doesn't share the target prefix
+// (e.g. SPECIES_HISUIAN_REGIONAL_START -> MAX_MISC_FORM_NUM -> SPECIES_ENAMORUS_THERIAN),
+// so the resolution graph is built from every #define in the file, not just prefixed ones --
+// only the final output is filtered down to `prefix`. Both operands of a +/- expression can
+// themselves be symbols needing resolution, not just a literal offset (e.g.
+// SPECIES_MAX_MON_NUM = SPECIES_PECHARUNT + NUM_OF_FAKEMONS). Iterated to a fixed point.
 function resolvedDefines(file, prefix) {
   const raw = {};
-  const re = new RegExp(`^#define\\s+(${prefix}[A-Z0-9_]+)\\s+(.+?)\\s*(?://.*)?$`, 'gm');
+  const re = /^#define\s+([A-Z][A-Z0-9_]*)\s+(.+?)\s*(?:\/\/.*)?$/gm;
   let m;
   while ((m = re.exec(read(file)))) raw[m[1]] = m[2].trim().replace(/^\(|\)$/g, '').trim();
   const map = {};
-  for (let pass = 0; pass < 6; pass++) {
+  const term = t => /^\d+$/.test(t) ? +t : (t in map ? map[t] : undefined);
+  for (let pass = 0; pass < 30; pass++) {
     let changed = false;
     for (const [k, expr] of Object.entries(raw)) {
       if (k in map) continue;
-      if (/^\d+$/.test(expr)) { map[k] = +expr; changed = true; continue; }
-      const e = expr.match(new RegExp(`^(${prefix}[A-Z0-9_]+)\\s*([+\\-]\\s*\\d+)?$`));
-      if (e && e[1] in map) { map[k] = map[e[1]] + (e[2] ? +e[2].replace(/\s+/g, '') : 0); changed = true; }
+      const e = expr.match(/^([A-Z0-9][A-Z0-9_]*)\s*(?:([+\-])\s*([A-Z0-9][A-Z0-9_]*))?$/);
+      if (!e) continue;
+      const lhs = term(e[1]);
+      if (lhs === undefined) continue;
+      if (!e[2]) { map[k] = lhs; changed = true; continue; }
+      const rhs = term(e[3]);
+      if (rhs === undefined) continue;
+      map[k] = e[2] === '+' ? lhs + rhs : lhs - rhs;
+      changed = true;
     }
     if (!changed) break;
   }
-  return map;
+  const out = {};
+  const keyRe = new RegExp(`^${prefix}`);
+  for (const [k, v] of Object.entries(map)) if (keyRe.test(k)) out[k] = v;
+  return out;
 }
 
 // data/text/<bank>.txt  ->  array where line i (0-based) is the string for id i.
@@ -605,6 +647,31 @@ const SPLITS_DIR = path.resolve(HERE, '../../design/trainer-splits');
 const REGION_SUFFIX = {Alolan: 'Alola', Galarian: 'Galar', Hisuian: 'Hisui', Paldean: 'Paldea'};
 const CSV_DATA_LABELS = new Set(['Pokémon', 'Pokemon', 'Level', 'Held Item', 'Ability', 'Nature', 'Status', 'Moves']);
 
+// Pre-battle status -> calc `.status` dropdown value (CALC_STATUS keys in shared_controls.js).
+// `data/Trainers.c` `.status` is the battle STATUS_* bitfield; the spreadsheet writes a word.
+function statusName(raw) {
+  if (raw == null || raw === '') return '';
+  if (typeof raw === 'number' || /^\d+$/.test(raw)) {
+    const v = +raw;
+    if (v & 0x80) return 'Badly Poisoned';   // STATUS_BAD_POISON (check before plain poison)
+    if (v & 0x40) return 'Paralyzed';         // STATUS_PARALYSIS
+    if (v & 0x20) return 'Frozen';            // STATUS_FREEZE (Electrum: Frostbite)
+    if (v & 0x10) return 'Burned';            // STATUS_BURN
+    if (v & 0x08) return 'Poisoned';          // STATUS_POISON
+    if (v & 0x07) return 'Asleep';            // STATUS_SLEEP (turn count in low bits)
+    return '';
+  }
+  const s = String(raw).toLowerCase().trim();
+  if (!s || s === 'healthy' || s === 'none' || s === '-') return '';
+  if (s.startsWith('burn')) return 'Burned';
+  if (s.startsWith('tox') || s.includes('badly')) return 'Badly Poisoned';
+  if (s.startsWith('poison') || s === 'psn') return 'Poisoned';
+  if (s.startsWith('paral')) return 'Paralyzed';
+  if (s.startsWith('sleep') || s.startsWith('asleep') || s === 'slp') return 'Asleep';
+  if (s.startsWith('frost') || s.startsWith('froz') || s.startsWith('freez') || s === 'frz') return 'Frozen';
+  return '';
+}
+
 // spreadsheet species string -> calc species key
 function csvSpeciesToKey(name) {
   let s = name.trim();
@@ -682,7 +749,7 @@ function parseSplitCsv(slug, file, warnings) {
     if (a === 'Held Item') { cols.forEach((v, i) => { if (cur.team[i] && v) cur.team[i].item = v; }); continue; }
     if (a === 'Ability')   { cols.forEach((v, i) => { if (cur.team[i] && v) cur.team[i].ability = v; }); continue; }
     if (a === 'Nature')    { cols.forEach((v, i) => { if (cur.team[i] && v) cur.team[i].nature = v; }); continue; }
-    if (a === 'Status')    { continue; }
+    if (a === 'Status')    { cols.forEach((v, i) => { if (cur.team[i] && v) cur.team[i].status = v; }); continue; }
     if (a === 'Moves')     { section = 'moves'; moveRows = 1; cols.forEach((v, i) => { if (cur.team[i] && v) cur.team[i].moves.push(v); }); continue; }
     if (a === '' && section === 'moves' && moveRows < 4) {
       moveRows++;
@@ -769,6 +836,10 @@ function extractTrainers() {
         .map(s => moveName[s.trim()] ?? '')
         .filter(Boolean);
 
+      // Pre-battle status (Policeman Keith's burned Linoone, etc.) -- `.status` is the STATUS_* bitfield.
+      const st = statusName(scalar(mon, 'status'));
+      if (st) set.status = st;
+
       team.push({species, set});
     }
     if (!team.length) continue;
@@ -811,6 +882,19 @@ function extractTrainers() {
   // a `dev refresh` doesn't pick up a ROM edit because the trainer is listed "sheet-only".
   const CSV_TO_ROM_ID = {
     'Twins Amy & Mimi (Double)': 387,
+    // Whitney split — teams rewritten 2026-09-09, fingerprints no longer match matchRom().
+    // Keys are slug-scoped ("Lyra/Ethan [CHOSE ...]" also appears in the Falkner split).
+    'whitney/Rival Silver (Player chose Fennekin)': 269,
+    'whitney/Rival Silver (Player chose Mudkip)': 1,
+    'whitney/Rival Silver (Player chose Chikorita)': 266,
+    'whitney/PKMN Trainer Lyra/Ethan [CHOSE FENNEKIN]': 394,
+    'whitney/PKMN Trainer Lyra/Ethan [CHOSE MUDKIP]': 442,
+    'whitney/PKMN Trainer Lyra/Ethan [CHOSE CHIKORITA]': 443,
+    'whitney/Youngster Samuel': 62,
+    'whitney/PKMN Ranger Ian': 64,
+    'whitney/Policeman Keith': 6,
+    'whitney/Ruin Maniac Todd': 66,
+    'whitney/Leader Whitney [BOSS]': 30,
   };
 
   const emit = (disp, area, speciesList, setFor) => {
@@ -875,12 +959,14 @@ function extractTrainers() {
           if (m.item) s.item = m.item;
           if (m.nature) s.nature = m.nature;
           if (m.moves && m.moves.length) s.moves = m.moves.slice(0, 4);
+          const st = statusName(m.status);
+          if (st) s.status = st;
           return s;
         });
         const isDoublesFmt = /\(doubles?\b/i.test(t.rawLabel);
 
         // Explicit ROM-id override (see CSV_TO_ROM_ID above): skip all matching heuristics.
-        const forcedId = CSV_TO_ROM_ID[t.rawLabel] ?? CSV_TO_ROM_ID[dispBase];
+        const forcedId = CSV_TO_ROM_ID[`${slug}/${t.rawLabel}`] ?? CSV_TO_ROM_ID[t.rawLabel] ?? CSV_TO_ROM_ID[dispBase];
         if (forcedId != null) {
           const rec = records.find(r => r.id === forcedId);
           if (rec) {
@@ -1196,7 +1282,7 @@ function extractItemSprites() {
 // numeric-id -> calc-name maps so the PK4 save parser can resolve hg-engine's
 // internal ids (which differ from Plat Kaizo's).
 function extractSaveMaps() {
-  const spConst = numericDefines('include/constants/species.h', 'SPECIES_'); // {SPECIES_X: id}
+  const spConst = resolvedDefines('include/constants/species.h', 'SPECIES_'); // {SPECIES_X: id} -- must resolve expression-based regional/Mega form constants (e.g. SPECIES_SNEASEL_HISUIAN), not just literals
   const mvConst = numericDefines('include/constants/moves.h', 'MOVE_');
   const itConst = numericDefines('include/constants/item.h', 'ITEM_');
   const abConst = numericDefines('include/constants/ability.h', 'ABILITY_');
@@ -1453,7 +1539,11 @@ function extractDex() {
     for (const a of listItems(braceField(sd, 'abilities'))) { const n = abilityName(a); if (n && !abils.includes(toID(n))) abils.push(toID(n)); }
     const haC = hiddenAbil[constKey] || hiddenAbil[baseConst];
     const haN = haC && haC !== 'ABILITY_NONE' ? abilityName(haC) : '';
-    const ha = haN ? toID(haN) : '';
+    let ha = haN ? toID(haN) : '';
+    // If the Hidden Ability is already one of the regular ability slots (Metapod = Shed Skin /
+    // Shed Skin; Turtwig line = Shell Armor as a normal slot AND the HA), it isn't a functionally
+    // distinct HA -- don't flag one, or the panel styles that regular ability as "(Hidden)".
+    if (ha && abils.includes(ha)) ha = '';
     if (ha && !abils.includes(ha)) abils.push(ha);  // `abilities` carries all (incl HA) for the detail panel
 
     // Electrum keys the last mon's block by SPECIES_MAX_MON_NUM (= SPECIES_PECHARUNT + fakemons).
@@ -1495,7 +1585,7 @@ function extractDex() {
       animDelay: (sf(constKey).animDelay ?? sf(baseConst).animDelay ?? 0),
       baseSpecies: isForm ? dexId(SPECIES_CONST_TO_CALCKEY[baseConst] || '') : '',
       formes: [], weight: Number.isFinite(wHg) && wHg > 0 ? +(wHg / 10).toFixed(1) : 0.1,
-      changes: {}, available: true,
+      changes: baseStatChanges(name, bs, constKey), available: true,
     };
   }
 
@@ -1551,7 +1641,7 @@ function extractDex() {
         hiddenAbility: '', evos: [], prevo: '', learnset: ls.length ? ls : base.learnset,
         baseSpecies: baseId, formes: [],
         weight: Number.isFinite(wHg) && wHg > 0 ? +(wHg / 10).toFixed(1) : base.weight,
-        changes: {}, available: true, hideFromList: 1,
+        changes: baseStatChanges(name, bs), available: true, hideFromList: 1,
       };
 
       // sprites: these numbered slots have a real distinct icon.png but their
@@ -1583,11 +1673,14 @@ function extractDex() {
       SPECIES_OUT[s.baseSpecies].formes.push(id);
   }
 
-  // Form-list curation (Corbin's audit, 2026-09-03). Three passes:
+  // Form-list curation (Corbin's audit, 2026-09-03; Castform weather formes moved
+  //   T1 -> T2 2026-09-17 so they're clickable on Castform's detail panel per the
+  //   Forecast rework -- Cherrim's Sunshine forme deliberately left in T1, untouched).
+  //   Three passes:
   //   TIER 1 — hard delete, surfaced nowhere (list OR detail panel): aesthetic-only
   //     variants — size (Large/Totem), noble (Lord), rarity re-skins (Antique/
   //     Masterpiece), flower/colour palettes, LGPE partners, eggs, auto weather
-  //     Castform/Cherrim. Runs BEFORE the signature dedup so a deleted twin (e.g.
+  //     Cherrim. Runs BEFORE the signature dedup so a deleted twin (e.g.
   //     Electrode-Lord, a byte copy of Electrode-Hisui) can't evict the form we keep.
   //   COSMETIC DEDUP — a form whose types + stats + abilities match another kept
   //     entry of the same species (Vivillon patterns, Furfrou trims, Alcremie
@@ -1600,13 +1693,14 @@ function extractDex() {
     const T1_IDS = new Set([
       'egg', 'badegg', 'pikachupartner', 'eeveepartner',
       'raticatealolalarge', 'marowakalolalarge',
-      'castformsunny', 'castformrainy', 'castformsnowy', 'cherrimsunshine',
+      'cherrimsunshine',
       'rockruffowntempo', 'alcremielovesweet',
     ]);
     const T1_RE = /-(Large|Totem|Lord|Lady|Antique|Masterpiece|Own-Tempo|Sweet|East-Sea|West-Sea)$/i;
     const T1_FLOWER_RE = /-(Red|Yellow|Orange|Blue|White|Eternal)-Flower$/i;
 
     const T2_IDS = new Set([
+      'castformsunny', 'castformrainy', 'castformsnowy',
       'dialgaorigin', 'palkiaorigin',
       'darmanitanzenmode', 'darmanitanzenmodegalarian',
       'tornadustherian', 'thundurustherian', 'landorustherian', 'enamorustherian',
@@ -1727,7 +1821,7 @@ function extractDex() {
       let n = String(raw).split(/[([]|<-/)[0].trim();
       if (!n || n[0] === '#') return null;
       const tries = [n];
-      let m = n.match(/^mega\s+(.+?)(?:\s+([xy]))?$/i);
+      let m = n.match(/^mega\s+(.+?)(?:\s+([xyz]))?$/i);
       if (m) tries.push(m[1] + '-Mega' + (m[2] ? '-' + m[2].toUpperCase() : ''), m[1]);
       m = n.match(/^(alolan|galarian|hisuian|paldean)\s+(.+)$/i);
       if (m) tries.push(m[2] + '-' + REG[m[1].toLowerCase()], m[2]);
@@ -1789,7 +1883,19 @@ function extractDex() {
   const isZMaxGMax = k =>
     /_(PHYSICAL|SPECIAL)$/.test(k) || /^MOVE_MAX_/.test(k) || /^MOVE_G_MAX_/.test(k) || Z_MOVE_KEYS.has(k);
 
+  // HGSS dex flavour text says "It may also ..." / "an attack that may lower ...";
+  // splice in the real .effectChance so the Moves tab shows an explicit percentage.
+  const withEffectChance = (desc, sc) => {
+    if (!sc || sc <= 0 || !/\bmay\b/i.test(desc)) return desc;
+    const cap = (m, s) => (/^[A-Z]/.test(m) ? s[0].toUpperCase() + s.slice(1) : s);
+    return desc
+      .replace(/\b(?:that|which) may(?: also)?\b/gi, `with a ${sc}% chance to`)
+      .replace(/\bmay also\b/gi, m => cap(m, `also has a ${sc}% chance to`))
+      .replace(/\bmay\b/gi, m => cap(m, `has a ${sc}% chance to`));
+  };
+
   const MOVES_OUT = {};
+  const moveEffectById = {};   // dex move id -> raw MOVE_EFFECT_* const (for the ability boost tables)
   let zMaxSkipped = 0;
   for (const {key, body} of entries(read('data/Moves.c'), 'MOVE_')) {
     if (key === 'MOVE_NONE') continue;
@@ -1804,17 +1910,102 @@ function extractDex() {
     let tgt = 'normal';
     for (const [k, v] of RANGE_TGT) if (tgtSym.includes(k)) { tgt = v; break; }
     const id = toID(name);
+    const effectChance = +scalar(d, 'effectChance') || 0;
+    moveEffectById[id] = (scalar(d, 'effect') || '').trim();
     MOVES_OUT[id] = {
       num: mvNum[key] || 0, id, name, shortName: name, calcName: name, type, category,
       basePower: +scalar(d, 'power') || 0, accuracy: +scalar(d, 'accuracy') || 0, pp: +scalar(d, 'pp') || 0,
-      secondaryChance: +scalar(d, 'effectChance') || 0, priority: +scalar(b, 'priority') || 0, target: tgt,
-      effect: (scalar(body, 'description') || '').replace(/\\+n/g, ' ').replace(/\s+/g, ' ').trim() || 'No additional effect.',
+      secondaryChance: effectChance, priority: +scalar(b, 'priority') || 0, target: tgt,
+      effect: withEffectChance((scalar(body, 'description') || '').replace(/\\+n/g, ' ').replace(/\s+/g, ' ').trim(), effectChance) || 'No additional effect.',
       hits: 1, flags: Object.keys(FLAG_NAME).filter(f => flags.includes(f)).map(f => FLAG_NAME[f]),
       machine: tmByMove[key] || 0, tutor: '', price: [], available: true,
     };
   }
   writeDexGlobal('moves.js', 'MOVES', MOVES_OUT);
   console.log(`dex moves: ${Object.keys(MOVES_OUT).length} kept, ${zMaxSkipped} Z / Max / G-Max skipped`);
+
+  /* ---- ability "boosted moves" tables ---------------------------------------
+   * Abilities that pump a move group defined by a hidden tag (slicing / punching /
+   * biting / pulse / sound / recoil / contact / low-BP / added-effect). Each gets an
+   * explicit before -> after base-power list the dex renders as its own tab.
+   * Group membership mirrors the engine: name tables from
+   * src/battle/other_battle_calculators.c, effect sets from
+   * src/battle/battle_script_commands.c (Sheer Force) and CalcBaseDamage.c (Reckless). */
+  const boostIds = consts => consts.map(c => toID(moveName[c])).filter(x => MOVES_OUT[x]);
+  const SLICING_IDS = boostIds(['MOVE_AERIAL_ACE', 'MOVE_AIR_CUTTER', 'MOVE_AIR_SLASH', 'MOVE_AQUA_CUTTER',
+    'MOVE_BEHEMOTH_BLADE', 'MOVE_BITTER_BLADE', 'MOVE_CEASELESS_EDGE', 'MOVE_CROSS_POISON', 'MOVE_CRUSH_CLAW',
+    'MOVE_CUT', 'MOVE_DIRE_CLAW', 'MOVE_DRAGON_CLAW', 'MOVE_FURY_CUTTER', 'MOVE_KOWTOW_CLEAVE', 'MOVE_LEAF_BLADE',
+    'MOVE_METAL_CLAW', 'MOVE_MIGHTY_CLEAVE', 'MOVE_NIGHT_SLASH', 'MOVE_POPULATION_BOMB', 'MOVE_PSYBLADE',
+    'MOVE_PSYCHO_CUT', 'MOVE_RAZOR_LEAF', 'MOVE_RAZOR_SHELL', 'MOVE_SACRED_SWORD', 'MOVE_SECRET_SWORD',
+    'MOVE_SHADOW_CLAW', 'MOVE_SLASH', 'MOVE_SOLAR_BLADE', 'MOVE_STONE_AXE', 'MOVE_TACHYON_CUTTER', 'MOVE_X_SCISSOR']);
+  const PUNCHING_IDS = boostIds(['MOVE_BULLET_PUNCH', 'MOVE_COMET_PUNCH', 'MOVE_DIZZY_PUNCH', 'MOVE_DOUBLE_IRON_BASH',
+    'MOVE_DRAIN_PUNCH', 'MOVE_DYNAMIC_PUNCH', 'MOVE_FIRE_PUNCH', 'MOVE_FOCUS_PUNCH', 'MOVE_HAMMER_ARM',
+    'MOVE_HEADLONG_RUSH', 'MOVE_ICE_HAMMER', 'MOVE_ICE_PUNCH', 'MOVE_JET_PUNCH', 'MOVE_MACH_PUNCH', 'MOVE_MEGA_PUNCH',
+    'MOVE_METEOR_MASH', 'MOVE_PLASMA_FISTS', 'MOVE_POWER_UP_PUNCH', 'MOVE_RAGE_FIST', 'MOVE_SHADOW_PUNCH',
+    'MOVE_SKY_UPPERCUT', 'MOVE_SURGING_STRIKES', 'MOVE_THUNDER_PUNCH', 'MOVE_WICKED_BLOW']);
+  const BITING_IDS = boostIds(['MOVE_BITE', 'MOVE_CRUNCH', 'MOVE_FIRE_FANG', 'MOVE_FISHIOUS_REND', 'MOVE_HYPER_FANG',
+    'MOVE_ICE_FANG', 'MOVE_JAW_LOCK', 'MOVE_POISON_FANG', 'MOVE_PSYCHIC_FANGS', 'MOVE_THUNDER_FANG']);
+  const PULSE_IDS = boostIds(['MOVE_AURA_SPHERE', 'MOVE_DARK_PULSE', 'MOVE_DRAGON_PULSE', 'MOVE_HEAL_PULSE',
+    'MOVE_ORIGIN_PULSE', 'MOVE_TERRAIN_PULSE', 'MOVE_WATER_PULSE']);
+  const SOUND_IDS = boostIds(['MOVE_ALLURING_VOICE', 'MOVE_BOOMBURST', 'MOVE_BUG_BUZZ', 'MOVE_CHATTER',
+    'MOVE_CLANGING_SCALES', 'MOVE_CLANGOROUS_SOUL', 'MOVE_CLANGOROUS_SOULBLAZE', 'MOVE_CONFIDE', 'MOVE_DISARMING_VOICE',
+    'MOVE_ECHOED_VOICE', 'MOVE_EERIE_SPELL', 'MOVE_GRASS_WHISTLE', 'MOVE_GROWL', 'MOVE_HEAL_BELL', 'MOVE_HOWL',
+    'MOVE_HYPER_VOICE', 'MOVE_METAL_SOUND', 'MOVE_NOBLE_ROAR', 'MOVE_OVERDRIVE', 'MOVE_PARTING_SHOT',
+    'MOVE_PERISH_SONG', 'MOVE_PSYCHIC_NOISE', 'MOVE_RELIC_SONG', 'MOVE_ROAR', 'MOVE_ROUND', 'MOVE_SCREECH',
+    'MOVE_SING', 'MOVE_SNARL', 'MOVE_SNORE', 'MOVE_SPARKLING_ARIA', 'MOVE_SUPERSONIC', 'MOVE_TORCH_SONG', 'MOVE_UPROAR']);
+
+  const RECKLESS_EFFECTS = new Set(['MOVE_EFFECT_CRASH_ON_MISS', 'MOVE_EFFECT_RECOIL_QUARTER',
+    'MOVE_EFFECT_RECOIL_THIRD', 'MOVE_EFFECT_RECOIL_BURN_HIT', 'MOVE_EFFECT_RECOIL_PARALYZE_HIT',
+    'MOVE_EFFECT_RECOIL_HALF', 'MOVE_EFFECT_RECOIL_HALF_MAX_HP', 'MOVE_EFFECT_CONFUSE_HIT_CRASH_ON_MISS']);
+  const SHEER_FORCE_EFFECTS = new Set(['MOVE_EFFECT_FLINCH_HIT', 'MOVE_EFFECT_ALWAYS_FLINCH_FIRST_TURN_ONLY',
+    'MOVE_EFFECT_RAISE_ALL_STATS_HIT', 'MOVE_EFFECT_BLIZZARD', 'MOVE_EFFECT_PARALYZE_HIT', 'MOVE_EFFECT_LOWER_ATTACK_HIT',
+    'MOVE_EFFECT_LOWER_SPEED_HIT', 'MOVE_EFFECT_RAISE_SP_ATK_HIT', 'MOVE_EFFECT_CONFUSE_HIT', 'MOVE_EFFECT_LOWER_DEFENSE_HIT',
+    'MOVE_EFFECT_LOWER_SP_DEF_HIT', 'MOVE_EFFECT_BURN_HIT', 'MOVE_EFFECT_FLINCH_BURN_HIT', 'MOVE_EFFECT_RAISE_SPEED_HIT',
+    'MOVE_EFFECT_POISON_HIT', 'MOVE_EFFECT_FREEZE_HIT', 'MOVE_EFFECT_FLINCH_FREEZE_HIT', 'MOVE_EFFECT_RAISE_ATTACK_HIT',
+    'MOVE_EFFECT_LOWER_ACCURACY_HIT', 'MOVE_EFFECT_BADLY_POISON_HIT', 'MOVE_EFFECT_LOWER_SP_ATK_HIT',
+    'MOVE_EFFECT_RAISE_DEF_HIT', 'MOVE_EFFECT_THROAT_CHOP', 'MOVE_EFFECT_THUNDER', 'MOVE_EFFECT_HURRICANE',
+    'MOVE_EFFECT_FLINCH_PARALYZE_HIT', 'MOVE_EFFECT_FLINCH_DOUBLE_DAMAGE_FLY_OR_BOUNCE', 'MOVE_EFFECT_LOWER_SP_DEF_2_HIT',
+    'MOVE_EFFECT_PREVENT_ESCAPE_HIT', 'MOVE_EFFECT_THAW_AND_BURN_HIT', 'MOVE_EFFECT_CHATTER',
+    'MOVE_EFFECT_FLINCH_MINIMIZE_DOUBLE_HIT', 'MOVE_EFFECT_RANDOM_PRIMARY_STATUS_HIT', 'MOVE_EFFECT_PREVENT_HEALING_HIT',
+    'MOVE_EFFECT_SANDSEAR_STORM', 'MOVE_EFFECT_BLEAKWIND_STORM', 'MOVE_EFFECT_WILDBOLT_STORM',
+    'MOVE_EFFECT_POISON_MULTI_HIT', 'MOVE_EFFECT_HIGH_CRITICAL_BURN_HIT', 'MOVE_EFFECT_HIGH_CRITICAL_POISON_HIT']);
+  const SHEER_FORCE_MOVES = new Set(boostIds(['MOVE_SPARKLING_ARIA', 'MOVE_SPIRIT_SHACKLE', 'MOVE_ANCHOR_SHOT',
+    'MOVE_CEASELESS_EDGE', 'MOVE_STONE_AXE', 'MOVE_ELECTRO_SHOT']));
+  // -ate family / Normalize don't touch these (fixed-type or type-argument moves).
+  const ATE_EXCLUDE = new Set(boostIds(['MOVE_HIDDEN_POWER', 'MOVE_WEATHER_BALL', 'MOVE_NATURAL_GIFT', 'MOVE_JUDGMENT',
+    'MOVE_TECHNO_BLAST', 'MOVE_MULTI_ATTACK', 'MOVE_TERRAIN_PULSE']));
+
+  const isDamaging = m => m.category !== 'status' && m.basePower > 1;
+  function boostTable(mult, pick, note) {
+    const moves = Object.values(MOVES_OUT).filter(m => isDamaging(m) && pick(m))
+      .sort((a, b) => b.basePower - a.basePower || a.name.localeCompare(b.name))
+      .map(m => ({id: m.id, name: m.name, type: m.type, category: m.category,
+        bp: m.basePower, boosted: Math.round(m.basePower * mult)}));
+    return {mult, note: note || '', moves};
+  }
+  const inList = arr => { const s = new Set(arr); return m => s.has(m.id); };
+  const ATE_NOTE = 'Only moves that are Normal-type to begin with are converted and boosted; Hidden Power, Weather Ball, Natural Gift, Judgment, Techno Blast, Multi-Attack and Terrain Pulse are unaffected.';
+  const ABILITY_BOOSTS = {
+    292: boostTable(1.5, inList(SLICING_IDS)),                                              // Sharpness
+    89:  boostTable(1.2, inList(PUNCHING_IDS)),                                             // Iron Fist
+    173: boostTable(1.5, inList(BITING_IDS)),                                               // Strong Jaw
+    178: boostTable(1.5, inList(PULSE_IDS)),                                                // Mega Launcher
+    244: boostTable(1.3, inList(SOUND_IDS)),                                                // Punk Rock
+    204: boostTable(1.2, inList(SOUND_IDS), 'These moves also become Water-type.'),         // Liquid Voice
+    120: boostTable(1.2, m => RECKLESS_EFFECTS.has(moveEffectById[m.id])),                  // Reckless
+    101: boostTable(1.5, m => m.basePower <= 60,                                            // Technician
+      'Fixed-power moves only. Variable-power moves (Hidden Power, Low Kick, Return, …) and multi-hit moves also qualify whenever their effective per-hit power is 60 or less.'),
+    125: boostTable(1.3, m => SHEER_FORCE_EFFECTS.has(moveEffectById[m.id]) || SHEER_FORCE_MOVES.has(m.id),  // Sheer Force
+      'The move’s added effect is removed in exchange for the boost.'),
+    181: boostTable(1.3, m => m.flags.includes('Contact')),                                 // Tough Claws
+    184: boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id), ATE_NOTE),     // Aerilate
+    182: boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id), ATE_NOTE),     // Pixilate
+    174: boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id), ATE_NOTE),     // Refrigerate
+    206: boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id), ATE_NOTE),     // Galvanize
+    312: boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id), ATE_NOTE),     // Dragonize
+    96:  boostTable(1.2, m => m.type === 'normal' && !ATE_EXCLUDE.has(m.id),                // Normalize
+      'Every one of the Pokémon’s damaging moves is forced to Normal-type; moves that were already Normal-type get the same 20% boost.'),
+  };
 
   /* ---- abilities.js ---- */
   const abDesc = textBank(722).map(s => s.replace(/\r/g, '').replace(/\\+n/g, ' ').trim());
@@ -1826,6 +2017,7 @@ function extractDex() {
   // 722.txt was updated for group (a) only (short form); group (b) lives here alone.
   const ABILITY_DESC_OVERRIDES = {
     // (a) effect fixes
+    12:  "Prevents infatuation and Taunt, and blocks Intimidate.",
     35:  "On entering battle, lowers the foe’s Sp. Atk stat.",
     40:  "Prevents frostbite and blocks critical hits.",
     56:  "Deals 25% more damage to opposite-gender foes, 25% less to same-gender foes.",
@@ -1836,8 +2028,10 @@ function extractDex() {
     315: "This Pokémon always battles as if sunlight is active.",
     316: "Powers up the Pokémon’s Fire-type moves by 50%.",
     319: "Powers up the Pokémon’s Ice-type moves by 50% in snow.",
+    320: "Water- and Ice-type moves against this Pokémon or its ally deal no damage; instead the attacker and its ally each take 20% of their max HP and have a separate 50% chance to be burned.",
     // (b) explicit boost figures
     3:   "Raises Speed by one stage at the end of each turn.",
+    96:  "All the Pokémon’s moves become Normal-type and gain 20% power.",
     14:  "Boosts the Pokémon’s move accuracy by 30%.",
     18:  "Hit by a Fire move, it takes no damage and its Fire-type moves gain 50% power.",
     32:  "Doubles the chance of a move’s added effect.",
@@ -1917,6 +2111,7 @@ function extractDex() {
     const id = toID(nm);
     if (id in ABIL_OUT) continue;
     ABIL_OUT[id] = {num, id, name: nm, calcName: nm, desc: {battle: ABILITY_DESC_OVERRIDES[num] || abDesc[num] || '', overworld: ''}};
+    if (ABILITY_BOOSTS[num] && ABILITY_BOOSTS[num].moves.length) ABIL_OUT[id].boost = ABILITY_BOOSTS[num];
   }
   writeDexGlobal('abilities.js', 'ABILITIES', ABIL_OUT);
 
@@ -2154,6 +2349,22 @@ function extractDex() {
       coords: [], sublocations: [], desc: '', search: true,
       encounters: giftMons.filter(m => SPECIES_OUT[m])
         .map(m => ({species: m, chance: 10, minLevel: 10, maxLevel: 10, method: 'gift'})),
+    };
+  }
+
+  // Manual gift-only "location": the starter choice at the very beginning of the game,
+  // before the player even reaches New Bark Town. Not a wild encounter, so it has no
+  // ENCDATA_ entry.
+  {
+    const starterMons = ['chikorita', 'fennekin', 'mudkip'];
+    const anchor = LOC_OUT['newbarktown'];
+    LOC_OUT['starters'] = {
+      id: 'starters', name: 'Starters',
+      order: (anchor ? anchor.order : 0) - 1,
+      coords: [], sublocations: [], desc: '', search: true,
+      // No chance% shown -- picking a starter is the player's choice, not a random encounter.
+      encounters: starterMons.filter(m => SPECIES_OUT[m])
+        .map(m => ({species: m, chance: 0, minLevel: 5, maxLevel: 5, method: 'gift'})),
     };
   }
 
